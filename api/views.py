@@ -451,6 +451,7 @@ class FishViewSet( viewsets.ModelViewSet ):
         return [Custom_permissions.CanModifyFishSize()]
 
     def destroy(self, request, *args, **kwargs):
+        self.permission_classes= [Custom_permissions.CanModifyFishSize]
         instance = self.get_object()
         try:
             self.perform_destroy(instance)
