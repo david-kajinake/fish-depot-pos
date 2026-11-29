@@ -1,0 +1,88 @@
+/* Loaded after every page stylesheet so the user's theme preference wins. */
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --ice-blue: #101923;
+    --ice-blue-light: #182431;
+    --text-dark: #e7eef6;
+    --text-light: #ffffff;
+    --ocean-blue: #0b5f9f;
+    --ocean-blue-dark: #073d6a;
+    --line: #314252;
+    --ink: #e7eef6;
+    --muted: #a8b9c8;
+    --card-bg: #1a2632;
+    --bg-slate: #101923;
+    --border-light: #314252;
+    --text-muted: #a8b9c8;
+    --cust-ice: #1b3244;
+    --cust-ink: #e7eef6;
+    --cust-muted: #a8b9c8;
+    --cust-line: #314252;
+    --operator-ice: #1b3244;
+    --operator-ink: #e7eef6;
+    --operator-muted: #a8b9c8;
+    --operator-line: #314252;
+}
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] .content-area {
+    background: #101923;
+    color: #e7eef6;
+}
+
+html[data-theme="dark"] :is(.content-card, .setting-card, .settings-sidebar,
+    .analytics-kpi, .analytics-card, .customer-list-card, .customer-chart-card,
+    .message-card, .detail-hero, .detail-card, .operator-header, .modal-card,
+    .supplier-card, .supplier-modal, .invoice-card, .invoice-history-card,
+    .sales-card, .expense-card, .inventory-card, .card) {
+    background-color: #1a2632;
+    border-color: #314252;
+    color: #e7eef6;
+}
+
+html[data-theme="dark"] :is(h1, h2, h3, h4, h5, h6, p, label, td, th, li, span, output) {
+    border-color: inherit;
+}
+
+html[data-theme="dark"] :is(.text-muted, .analytics-kpi span, .analytics-kpi small,
+    .analytics-card-header p:not(.analytics-eyebrow), .analytics-table td,
+    .customer-kpis span, .list-title p, .customer-chart-card p, .message-card p,
+    .operator-status, .section-heading p, .account-state-card p) {
+    color: #a8b9c8;
+}
+
+html[data-theme="dark"] :is(input, select, textarea) {
+    background: #111c27;
+    border-color: #405466;
+    color: #e7eef6;
+}
+
+html[data-theme="dark"] :is(input, select, textarea)::placeholder { color: #91a3b4; }
+html[data-theme="dark"] :is(input, select, textarea):focus { border-color: #5baeea; outline-color: #24587f; }
+
+html[data-theme="dark"] :is(table th, .analytics-table th, .customer-table-wrap th,
+    .supplier-table th, .invoice-items-table th, .customer-sale-table th,
+    .customer-debt-table th, .supplier-invoice-table th) {
+    background: #20303e;
+    border-color: #314252;
+    color: #c8d9e7;
+}
+
+html[data-theme="dark"] :is(table td, .analytics-table td, .customer-table-wrap td,
+    .supplier-table td, .invoice-items-table td, .customer-sale-table td,
+    .customer-debt-table td, .supplier-invoice-table td) {
+    border-color: #314252;
+    color: #e7eef6;
+}
+
+html[data-theme="dark"] :is(.analytics-tabs, .analytics-tab.active, .customer-row:hover,
+    .customer-kpis article, .form-actions button:first-child, .permission-option:has(input:checked),
+    .invoice-day-heading, .supplier-invoice-day h4, .customer-sale-day h3, .history-day th) {
+    background: #203544;
+    border-color: #405466;
+    color: #e7eef6;
+}
+
+html[data-theme="dark"] :is(.customer-modal, .supplier-modal, .modal-overlay) { background: rgba(0, 0, 0, .7); }
+html[data-theme="dark"] .settings-tabs .tab-btn:not(.active) { color: #b8c8d6; }
+html[data-theme="dark"] .settings-tabs .tab-btn.active { background: #203544; color: #ffffff; }

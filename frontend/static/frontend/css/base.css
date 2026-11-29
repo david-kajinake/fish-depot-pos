@@ -1,4 +1,6 @@
 :root {
+    --user-font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --user-font-size: 16px;
     /* Primary (60%): Ocean Blue */
     --ocean-blue: #00509E;
     --ocean-blue-dark: #003B75;
@@ -20,7 +22,11 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: var(--user-font-family);
+}
+
+html {
+    font-size: var(--user-font-size);
 }
 
 body {

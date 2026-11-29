@@ -8,11 +8,17 @@
     
     <!-- Base Styling -->
     <link rel="stylesheet" href="{% static 'frontend/css/base.css' %}?v={{latest}}">
+    <script>
+        // Apply the most recently known preference before paint. The backend
+        // preference is then loaded by user-settings.js once authentication is ready.
+        document.documentElement.dataset.theme = localStorage.getItem('fish_depot.theme') || 'light';
+    </script>
     
     <!-- FontAwesome for standard POS icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'frontend/css/theme.css' %}?v={{latest}}">
 </head>
 <body>
     <div class="app-container">
@@ -67,6 +73,7 @@
     <script type="module" src="{% static 'frontend/js/base.js' %}?v={{latest}}"></script>
     <!-- Authentication Logic -->
     <script type="module" src="{% static 'frontend/js/session.js' %}?v={{latest}}"></script>
+    <script type="module" src="{% static 'frontend/js/user-settings.js' %}?v={{latest}}"></script>
     <!-- Shared language translation logic -->
     <script type="module" src="{% static 'frontend/js/i18n.js' %}?v={{latest}}"></script>
     
