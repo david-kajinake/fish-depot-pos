@@ -343,7 +343,8 @@ class CustomerViewSet( viewsets.ModelViewSet ):
 
         task= tasks.generate_and_email_customer_statement.delay(
             customer_id= customer.id, 
-            recipient_email= email
+            recipient_email= email,
+            generated_by= str(request.user),
             )
         return Response(
             {
