@@ -260,9 +260,10 @@ class Expense(models.Model):
     item_name = models.CharField( max_length= 255 )
     amount= models.DecimalField(max_digits= 12, decimal_places= 2)
     day = models.ForeignKey(Day, on_delete= models.DO_NOTHING, related_name= 'expenses')
+    recorded_by = models.ForeignKey(User, on_delete= models.PROTECT, related_name= 'recorded_expenses', null= True, blank= True)
 
     def __str__(self):
-        return f"Expense {self.item_name} bought on {self.day} at {self.amount}"
+        return f"Expense {self.item_name} of {self.day} at {self.amount}"
     
 
 
