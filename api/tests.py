@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Customer, Day, Expense, FishSize, LoginAttempt, OutsideFrying, Supplier, SupplyInvoice, User
+from .models import Customer, Day, Expense, FishSize, LoginAttempt, OutsideFrying, Sale, SaleItem, Spoilage, Supplier, SupplyInvoice, User
 from .tasks import notify_invalid_login_attempt
 from .utils.generate_statement import StatementGenerator
 
@@ -82,6 +82,40 @@ class CustomerDebtFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data[0]['outside_fryings'][0]['source'], 'Lake harvest')
         self.assertEqual(Decimal(response.data[0]['outside_fryings'][0]['total_fee']), Decimal('300.00'))
+
+    def test_analytics_separates_fish_sales_from_frying_revenue(self):
+        day = Day.objects.create(date='2026-10-07')
+        customer = Customer.objects.create(name='Amina')
+        fish_size = FishSize.objects.create(
+            name='Analytics fish', current_stock_kg=Decimal('10'), current_stock_qty=10,
+            buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
+            wholesale_price_per_kg=Decimal('180'),
+        )
+        sale = Sale.objects.create(
+            day=day, cashier=self.user, customer=customer,
+            # Deliberately different from the component values: analytics must
+            # not use this combined sale total.
+            total_amount=Decimal('999.00'), amount_paid_now=Decimal('675.00'),
+        )
+        SaleItem.objects.create(
+            sale=sale, fish_size=fish_size, weight=Decimal('3.00'), quantity=3,
+            rate_charged=Decimal('200.00'), is_fried=True,
+            frying_fee_applied=Decimal('75.00'),
+        )
+        OutsideFrying.objects.create(day=day, source='Outside shop', quantity=4, total_fee=Decimal('300.00'))
+        Expense.objects.create(day=day, item_name='Ice', amount=Decimal('50.00'))
+        supplier = Supplier.objects.create(name='Analytics supplier')
+        SupplyInvoice.objects.create(day=day, supplier=supplier, total_invoice_cost=Decimal('400.00'), total_weight=Decimal('4.00'), amount_paid_to_supplier=Decimal('400.00'))
+        spoilage = Spoilage.objects.create(fish_size=fish_size, weight=Decimal('1.00'), quantity=1, recorded_by=self.user)
+        Spoilage.objects.filter(pk=spoilage.pk).update(day_recorded=day.date)
+
+        response = self.client.get('/api/analytics/')
+
+        self.assertEqual(response.status_code, 200)
+        totals = response.data['totals']
+        self.assertEqual(Decimal(str(totals['fish_sales'])), Decimal('600.00'))
+        self.assertEqual(Decimal(str(totals['frying_revenue'])), Decimal('375.00'))
+        self.assertEqual(Decimal(str(totals['net_profit_loss'])), Decimal('425.00'))
 
     def test_statement_generator_returns_a_pdf(self):
         statement = StatementGenerator().generate_balance_history(Customer.objects.create(name='Amina'))

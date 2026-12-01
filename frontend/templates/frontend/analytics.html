@@ -20,7 +20,8 @@
     </header>
 
     <section class="analytics-kpis" aria-label="All-time performance summary">
-        <article class="analytics-kpi revenue"><span>Sales revenue</span><strong id="analyticsSales">KES 0.00</strong><i class="fa-solid fa-arrow-trend-up"></i></article>
+        <article class="analytics-kpi revenue"><span>Total fish sales</span><strong id="analyticsFishSales">KES 0.00</strong><i class="fa-solid fa-fish-fins"></i></article>
+        <article class="analytics-kpi frying"><span>Total frying revenues</span><strong id="analyticsFryingRevenue">KES 0.00</strong><i class="fa-solid fa-fire-burner"></i></article>
         <article class="analytics-kpi expenses"><span>Operating expenses</span><strong id="analyticsExpenses">KES 0.00</strong><i class="fa-solid fa-receipt"></i></article>
         <article class="analytics-kpi supply"><span>Stock supply cost</span><strong id="analyticsSupplies">KES 0.00</strong><i class="fa-solid fa-boxes-stacked"></i></article>
         <article class="analytics-kpi spoilage"><span>Estimated spoilage loss</span><strong id="analyticsSpoilageValue">KES 0.00</strong><small id="analyticsSpoilageWeight">0.00 kg spoiled</small></article>
@@ -29,7 +30,7 @@
 
     <section class="analytics-card performance-card">
         <div class="analytics-card-header">
-            <div><p class="analytics-eyebrow">Period performance</p><h2>Profit and loss trend</h2><p>Sales less operating expenses, stock supply costs, and estimated spoilage loss.</p></div>
+            <div><p class="analytics-eyebrow">Period performance</p><h2>Profit and loss trend</h2><p>Fish sales and frying revenues less operating expenses, stock supply costs, and estimated spoilage loss.</p></div>
             <div class="analytics-tabs" role="tablist"><button class="analytics-tab active" data-period="daily">Daily</button><button class="analytics-tab" data-period="weekly">Weekly</button><button class="analytics-tab" data-period="monthly">Monthly</button><button class="analytics-tab" data-period="yearly">Yearly</button></div>
         </div>
         <div class="analytics-chart-wrap"><canvas id="profitLossChart"></canvas></div>
@@ -41,8 +42,8 @@
     </section>
 
     <section class="analytics-card ledger-card">
-        <div class="analytics-card-header"><div><p class="analytics-eyebrow">Detailed ledger</p><h2 id="ledgerTitle">Daily financial summary</h2><p>Each period combines sales, expenses, stock supplies, and spoilage.</p></div></div>
-        <div class="analytics-table-scroll"><table class="analytics-table"><thead><tr><th>Period</th><th>Sales</th><th>Expenses</th><th>Stock supplies</th><th>Spoilage</th><th>Est. spoilage loss</th><th>Net profit / loss</th></tr></thead><tbody id="analyticsLedgerBody"><tr><td colspan="7">Loading analytics…</td></tr></tbody></table></div>
+        <div class="analytics-card-header"><div><p class="analytics-eyebrow">Detailed ledger</p><h2 id="ledgerTitle">Daily financial summary</h2><p>Each period separates fish sales and frying revenues from expenses, stock supplies, and spoilage.</p></div></div>
+        <div class="analytics-table-scroll"><table class="analytics-table"><thead><tr><th>Period</th><th>Fish sales</th><th>Frying revenues</th><th>Expenses</th><th>Stock supplies</th><th>Spoilage</th><th>Est. spoilage loss</th><th>Net profit / loss</th></tr></thead><tbody id="analyticsLedgerBody"><tr><td colspan="8">Loading analytics…</td></tr></tbody></table></div>
     </section>
 </section>
 {% endblock %}

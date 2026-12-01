@@ -21,13 +21,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         render();
     } catch (error) {
         console.error(error);
-        document.getElementById('analyticsLedgerBody').innerHTML = '<tr><td colspan="7">Could not load analytics.</td></tr>';
+        document.getElementById('analyticsLedgerBody').innerHTML = '<tr><td colspan="8">Could not load analytics.</td></tr>';
     }
 });
 
 function render() {
     const totals = analytics.totals;
-    analyticsSales.textContent = money.format(totals.sales);
+    analyticsFishSales.textContent = money.format(totals.fish_sales);
+    analyticsFryingRevenue.textContent = money.format(totals.frying_revenue);
     analyticsExpenses.textContent = money.format(totals.expenses);
     analyticsSupplies.textContent = money.format(totals.supplies);
     analyticsSpoilageValue.textContent = money.format(totals.spoilage_value);
@@ -43,7 +44,7 @@ function render() {
 }
 
 function renderLedger(rows) {
-    analyticsLedgerBody.innerHTML = rows.length ? [...rows].reverse().map((row) => `<tr><td>${periodLabel(row.label)}</td><td>${money.format(row.sales)}</td><td>${money.format(row.expenses)}</td><td>${money.format(row.supplies)}</td><td>${number.format(row.spoilage_weight)} kg</td><td>${money.format(row.spoilage_value)}</td><td class="${row.net_profit_loss >= 0 ? 'profit' : 'loss'}">${money.format(row.net_profit_loss)}</td></tr>`).join('') : '<tr><td colspan="7">No operating data is available yet.</td></tr>';
+    analyticsLedgerBody.innerHTML = rows.length ? [...rows].reverse().map((row) => `<tr><td>${periodLabel(row.label)}</td><td>${money.format(row.fish_sales)}</td><td>${money.format(row.frying_revenue)}</td><td>${money.format(row.expenses)}</td><td>${money.format(row.supplies)}</td><td>${number.format(row.spoilage_weight)} kg</td><td>${money.format(row.spoilage_value)}</td><td class="${row.net_profit_loss >= 0 ? 'profit' : 'loss'}">${money.format(row.net_profit_loss)}</td></tr>`).join('') : '<tr><td colspan="8">No operating data is available yet.</td></tr>';
 }
 
 function renderCharts(rows) {
@@ -51,7 +52,7 @@ function renderCharts(rows) {
     const labels = chartRows.map((row) => periodLabel(row.label));
     profitLossChart?.destroy(); operationsChart?.destroy(); spoilageChart?.destroy();
     profitLossChart = new Chart(document.getElementById('profitLossChart'), { type: 'bar', data: { labels, datasets: [{ label: 'Net profit / loss', data: chartRows.map((row) => row.net_profit_loss), backgroundColor: chartRows.map((row) => row.net_profit_loss >= 0 ? '#058b76' : '#d54848'), borderRadius: 6 }] }, options: financeOptions('KES') });
-    operationsChart = new Chart(document.getElementById('operationsChart'), { type: 'line', data: { labels, datasets: [{ label: 'Sales', data: chartRows.map((row) => row.sales), borderColor: '#058b76', backgroundColor: '#058b76', tension: .3 }, { label: 'Expenses', data: chartRows.map((row) => row.expenses), borderColor: '#e26d57', backgroundColor: '#e26d57', tension: .3 }, { label: 'Stock supplies', data: chartRows.map((row) => row.supplies), borderColor: '#2169a8', backgroundColor: '#2169a8', tension: .3 }] }, options: financeOptions('KES') });
+    operationsChart = new Chart(document.getElementById('operationsChart'), { type: 'line', data: { labels, datasets: [{ label: 'Fish sales', data: chartRows.map((row) => row.fish_sales), borderColor: '#058b76', backgroundColor: '#058b76', tension: .3 }, { label: 'Frying revenues', data: chartRows.map((row) => row.frying_revenue), borderColor: '#d97706', backgroundColor: '#d97706', tension: .3 }, { label: 'Expenses', data: chartRows.map((row) => row.expenses), borderColor: '#e26d57', backgroundColor: '#e26d57', tension: .3 }, { label: 'Stock supplies', data: chartRows.map((row) => row.supplies), borderColor: '#2169a8', backgroundColor: '#2169a8', tension: .3 }] }, options: financeOptions('KES') });
     spoilageChart = new Chart(document.getElementById('spoilageChart'), { type: 'bar', data: { labels, datasets: [{ label: 'Spoilage (kg)', data: chartRows.map((row) => row.spoilage_weight), backgroundColor: '#c38b14', borderRadius: 6 }] }, options: financeOptions('kg') });
 }
 

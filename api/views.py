@@ -90,13 +90,22 @@ class AnalyticsView(APIView):
 
     def get(self, request):
         daily = defaultdict(lambda: {
-            'sales': Decimal('0.00'), 'expenses': Decimal('0.00'),
+            'fish_sales': Decimal('0.00'), 'frying_revenue': Decimal('0.00'),
+            'expenses': Decimal('0.00'),
             'supplies': Decimal('0.00'), 'spoilage_weight': Decimal('0.00'),
             'spoilage_value': Decimal('0.00'),
         })
 
-        for sale in Sale.objects.select_related('day').only('total_amount', 'day__date'):
-            daily[sale.day.date]['sales'] += sale.total_amount
+        # Sale.total_amount includes frying fees. Keep fish revenue separate by
+        # calculating each fish line, then combine the two frying fee sources.
+        for item in SaleItem.objects.select_related('sale__day').only(
+            'weight', 'rate_charged', 'frying_fee_applied', 'sale__day__date'
+        ):
+            bucket = daily[item.sale.day.date]
+            bucket['fish_sales'] += item.weight * item.rate_charged
+            bucket['frying_revenue'] += item.frying_fee_applied
+        for frying in OutsideFrying.objects.select_related('day').only('total_fee', 'day__date'):
+            daily[frying.day.date]['frying_revenue'] += frying.total_fee
         for expense in Expense.objects.select_related('day').only('amount', 'day__date'):
             daily[expense.day.date]['expenses'] += expense.amount
         for invoice in SupplyInvoice.objects.select_related('day').only('total_invoice_cost', 'day__date'):
@@ -110,7 +119,8 @@ class AnalyticsView(APIView):
 
         def create_bucket():
             return {
-                'sales': Decimal('0.00'), 'expenses': Decimal('0.00'),
+                'fish_sales': Decimal('0.00'), 'frying_revenue': Decimal('0.00'),
+                'expenses': Decimal('0.00'),
                 'supplies': Decimal('0.00'), 'spoilage_weight': Decimal('0.00'),
                 'spoilage_value': Decimal('0.00'),
             }
@@ -124,7 +134,10 @@ class AnalyticsView(APIView):
             return [serialize(label, values) for label, values in sorted(periods.items())]
 
         def serialize(label, values):
-            net = values['sales'] - values['expenses'] - values['supplies'] - values['spoilage_value']
+            net = (
+                values['fish_sales'] + values['frying_revenue']
+                - values['expenses'] - values['supplies'] - values['spoilage_value']
+            )
             return {
                 'label': str(label),
                 **{key: float(value) for key, value in values.items()},
