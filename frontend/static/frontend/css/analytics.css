@@ -4,3 +4,5 @@
 .analytics-kpi.frying { border-top-color: #d97706; }
 .analytics-kpi.frying i { color: #d97706; }
 .analytics-table { min-width: 1100px; }
+.analytics-table .day-ledger-row { cursor: pointer; }
+.analytics-table .day-ledger-row:hover { background: #edf8ff; }

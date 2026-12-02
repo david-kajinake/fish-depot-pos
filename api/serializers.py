@@ -127,12 +127,13 @@ class SupplyInvoiceSerializer( serializers.ModelSerializer ):
         #stock_items must match the related_name we set in models.py
         stock_items = FishStockSerializer( many= True )
         supplier_name = serializers.ReadOnlyField( source= 'supplier.name' )
+        recorded_by_name = serializers.ReadOnlyField(source='recorded_by.name')
         class Meta:
             model = SupplyInvoice
             fields= ['id', 'day' , 'supplier' ,'supplier_name',
                      'invoice_amount', 'extra_fees', 'total_invoice_cost',
                      'amount_paid_to_supplier', 'timestamp', 'stock_items',
-                     'total_weight'
+                      'total_weight', 'recorded_by', 'recorded_by_name'
                      ]
             #Make the total_invoice_cost read only
             read_only_fields = ['total_invoice_cost' , 'total_weight','day']
@@ -153,7 +154,8 @@ class SupplyInvoiceSerializer( serializers.ModelSerializer ):
 
 
             #Create the master invoice , inject the current day
-            invoice = SupplyInvoice.objects.create( day = current_day ,  **validated_data)
+            recorded_by = self.context['request'].user if self.context['request'].user.is_authenticated else None
+            invoice = SupplyInvoice.objects.create(day=current_day, recorded_by=recorded_by, **validated_data)
 
             #Loop through and create each FishStock
             for  item_data in stock_items_data:

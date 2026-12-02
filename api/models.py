@@ -103,6 +103,7 @@ class SupplyInvoice(models.Model):
     extra_fees= models.DecimalField(max_digits= 12, decimal_places=2, default=0.00)# Could be packaging / delivery
     total_invoice_cost= models.DecimalField(max_digits= 12, decimal_places= 2, default= 0.00)# invoice_amount + extra_fees
     amount_paid_to_supplier = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='supply_invoices_recorded', null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -245,6 +246,7 @@ class BalancePayment(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='balance_payments')
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     remaining_balance = models.DecimalField( max_digits=12, decimal_places= 2, null= True, blank= True )#This field tracks how much was left when a customer paid some amount, not how much is the current customer's debt
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='balance_payments_recorded', null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

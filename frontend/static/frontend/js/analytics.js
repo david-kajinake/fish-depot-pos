@@ -14,6 +14,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.querySelectorAll('.analytics-tab').forEach((tab) => tab.classList.toggle('active', tab === button));
         render();
     }));
+    document.getElementById('analyticsLedgerBody').addEventListener('click', (event) => {
+        const row = event.target.closest('tr[data-day-id]');
+        if (row) window.location.assign(`/days/${encodeURIComponent(row.dataset.dayId)}/`);
+    });
     try {
         const response = await apiFetch('/api/analytics/');
         if (!response.ok) throw new Error('Unable to load analytics.');
@@ -44,7 +48,7 @@ function render() {
 }
 
 function renderLedger(rows) {
-    analyticsLedgerBody.innerHTML = rows.length ? [...rows].reverse().map((row) => `<tr><td>${periodLabel(row.label)}</td><td>${money.format(row.fish_sales)}</td><td>${money.format(row.frying_revenue)}</td><td>${money.format(row.expenses)}</td><td>${money.format(row.supplies)}</td><td>${number.format(row.spoilage_weight)} kg</td><td>${money.format(row.spoilage_value)}</td><td class="${row.net_profit_loss >= 0 ? 'profit' : 'loss'}">${money.format(row.net_profit_loss)}</td></tr>`).join('') : '<tr><td colspan="8">No operating data is available yet.</td></tr>';
+    analyticsLedgerBody.innerHTML = rows.length ? [...rows].reverse().map((row) => `<tr${activePeriod === 'daily' && row.day_id ? ` class="day-ledger-row" data-day-id="${row.day_id}" tabindex="0"` : ''}><td>${periodLabel(row.label)}</td><td>${money.format(row.fish_sales)}</td><td>${money.format(row.frying_revenue)}</td><td>${money.format(row.expenses)}</td><td>${money.format(row.supplies)}</td><td>${number.format(row.spoilage_weight)} kg</td><td>${money.format(row.spoilage_value)}</td><td class="${row.net_profit_loss >= 0 ? 'profit' : 'loss'}">${money.format(row.net_profit_loss)}</td></tr>`).join('') : '<tr><td colspan="8">No operating data is available yet.</td></tr>';
 }
 
 function renderCharts(rows) {

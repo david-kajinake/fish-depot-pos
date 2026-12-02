@@ -3,7 +3,9 @@ const ACCESS_TOKEN_KEY = 'fish_depot.access_token';
 const REFRESH_TOKEN_KEY = 'fish_depot.refresh_token';
 const LOGIN_PATH = '/login/';
 
-export function getAccessToken() { return localStorage.getItem(ACCESS_TOKEN_KEY); }
+export function getAccessToken() { 
+    
+    return localStorage.getItem(ACCESS_TOKEN_KEY); }
 export function clearSession() { localStorage.removeItem(ACCESS_TOKEN_KEY); localStorage.removeItem(REFRESH_TOKEN_KEY); }
 export function redirectToLogin() { clearSession(); if (window.location.pathname !== LOGIN_PATH) window.location.assign(LOGIN_PATH); }
 
@@ -14,6 +16,7 @@ async function refreshAccessToken() {
     if (!response.ok) return null;
     const data = await response.json();
     localStorage.setItem(ACCESS_TOKEN_KEY, data.access);
+    console.log("Arefreshed token: ",data.access);
     return data.access;
 }
 

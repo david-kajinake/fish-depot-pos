@@ -144,7 +144,11 @@ class AnalyticsView(APIView):
                 'net_profit_loss': float(net),
             }
 
-        daily_rows = [serialize(day, values) for day, values in sorted(daily.items())]
+        day_ids = dict(Day.objects.filter(date__in=daily.keys()).values_list('date', 'pk'))
+        daily_rows = [
+            {**serialize(day, values), 'day_id': day_ids.get(day)}
+            for day, values in sorted(daily.items())
+        ]
         weekly_rows = add_to_periods(lambda day: day - timedelta(days=day.weekday()))
         monthly_rows = add_to_periods(lambda day: day.replace(day=1))
         yearly_rows = add_to_periods(lambda day: date(day.year, 1, 1))
@@ -304,7 +308,7 @@ class CustomerViewSet( viewsets.ModelViewSet ):
             return Response({'amount': 'Amount must be greater than zero.'}, status=status.HTTP_400_BAD_REQUEST)
         if amount > customer.debt_balance:
             return Response({'amount': 'Amount cannot exceed the current debt balance.'}, status=status.HTTP_400_BAD_REQUEST)
-        payment = BalancePayment.objects.create(customer=customer, amount=amount)
+        payment = BalancePayment.objects.create(customer=customer, amount=amount, recorded_by=request.user)
         customer.debt_balance -= amount
         customer.save(update_fields=['debt_balance'])
         return Response({'payment': BalancePaymentSerializer(payment).data, 'debt_balance': customer.debt_balance})
@@ -601,6 +605,64 @@ class DayViewSet( viewsets.ModelViewSet ):
     queryset = Day.objects.all().order_by("-date")
     serializer_class = DaySerializer
 
+    def retrieve(self, request, *args, **kwargs):
+        """Return the complete operational ledger for one business day."""
+        day = self.get_object()
+        fish_sales = Decimal('0.00')
+        frying_revenue = Decimal('0.00')
+        sales = []
+        for sale in day.sales.select_related('customer', 'cashier').prefetch_related('items__fish_size').order_by('timestamp'):
+            items = []
+            for item in sale.items.all():
+                fish_amount = item.weight * item.rate_charged
+                fish_sales += fish_amount
+                frying_revenue += item.frying_fee_applied
+                items.append({
+                    'fish_size': item.fish_size.name, 'weight': item.weight,
+                    'quantity': item.quantity, 'rate': item.rate_charged,
+                    'fish_amount': fish_amount, 'frying_fee': item.frying_fee_applied,
+                    'is_fried': item.is_fried,
+                })
+            sales.append({
+                'id': sale.id, 'timestamp': sale.timestamp, 'customer': sale.customer.name if sale.customer else 'Walk-in customer',
+                'cashier': sale.cashier.name or sale.cashier.username, 'amount_paid': sale.amount_paid_now,
+                'total_amount': sale.total_amount, 'items': items,
+            })
+
+        outside_fryings = list(day.outsidefrying_set.values('id', 'source', 'quantity', 'total_fee'))
+        frying_revenue += sum((entry['total_fee'] for entry in outside_fryings), Decimal('0.00'))
+        invoices = [{
+            'id': invoice.id, 'supplier': invoice.supplier.name if invoice.supplier else 'Unknown supplier',
+            'recorded_by': (invoice.recorded_by.name or invoice.recorded_by.username) if invoice.recorded_by else 'Not recorded',
+            'timestamp': invoice.timestamp, 'weight': invoice.total_weight, 'fish_cost': invoice.invoice_amount,
+            'extra_fees': invoice.extra_fees, 'total_cost': invoice.total_invoice_cost,
+            'amount_paid': invoice.amount_paid_to_supplier,
+            'items': list(invoice.stock_items.select_related('fish_size').values('fish_size__name', 'quantity', 'weight_received', 'unit_buying_price', 'total_cost')),
+        } for invoice in day.supply_invoices.select_related('supplier', 'recorded_by').prefetch_related('stock_items__fish_size').order_by('timestamp')]
+        expenses = [{
+            'id': expense.id, 'item_name': expense.item_name, 'amount': expense.amount,
+            'recorded_by': (expense.recorded_by.name or expense.recorded_by.username) if expense.recorded_by else 'Not recorded',
+        } for expense in day.expenses.select_related('recorded_by').all()]
+        spoilages = [{
+            'id': spoilage.id, 'fish_size': spoilage.fish_size.name, 'weight': spoilage.weight, 'quantity': spoilage.quantity,
+            'value': spoilage.weight * spoilage.fish_size.buying_price_per_kg,
+            'recorded_by': spoilage.recorded_by.name or spoilage.recorded_by.username,
+        } for spoilage in Spoilage.objects.select_related('fish_size', 'recorded_by').filter(day_recorded=day.date)]
+        payments = [{
+            'id': payment.id, 'customer': payment.customer.name, 'amount': payment.amount,
+            'remaining_balance': payment.remaining_balance, 'timestamp': payment.timestamp,
+            'recorded_by': (payment.recorded_by.name or payment.recorded_by.username) if payment.recorded_by else 'Not recorded',
+        } for payment in BalancePayment.objects.select_related('customer', 'recorded_by').filter(timestamp__date=day.date).order_by('timestamp')]
+        expenses_total = sum((row['amount'] for row in expenses), Decimal('0.00'))
+        supplies_total = sum((row['total_cost'] for row in invoices), Decimal('0.00'))
+        spoilage_value = sum((row['value'] for row in spoilages), Decimal('0.00'))
+        return Response({
+            'id': day.pk, 'date': day.date, 'opening_balance': day.opening_balance, 'closing_balance': day.closing_balance, 'is_closed': day.is_closed,
+            'sales': sales, 'outside_fryings': outside_fryings, 'invoices': invoices, 'expenses': expenses,
+            'spoilages': spoilages, 'balance_payments': payments,
+            'analytics': {'fish_sales': fish_sales, 'frying_revenue': frying_revenue, 'supplies': supplies_total, 'expenses': expenses_total, 'spoilage_value': spoilage_value, 'net_profit_loss': fish_sales + frying_revenue - supplies_total - expenses_total - spoilage_value},
+        })
+
     @action(detail=False, methods=['POST'], url_path="close-day", permission_classes=[Custom_permissions.CanCallItADay,])
     def close_day(self, request):
         """
@@ -652,7 +714,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         """Automatically assign today's Day instance when creating an expense."""
         today, created = Day.objects.get_or_create(date = timezone.localdate())
-        serializer.save(day = today)
+        serializer.save(day=today, recorded_by=self.request.user)
 
 
     @action(detail= False, methods=['get'], url_path= 'today')

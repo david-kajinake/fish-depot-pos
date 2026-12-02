@@ -21,6 +21,9 @@ def inventory(request):
 def analytics(request):
     return render(request, 'frontend/analytics.html')
 
+def day_details(request, day_id):
+    return render(request, 'frontend/day-details.html')
+
 def expenses(request):
     return render(request, 'frontend/expenses.html')
 

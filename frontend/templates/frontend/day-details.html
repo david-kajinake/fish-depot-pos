@@ -1,0 +1,18 @@
+{% extends 'frontend/base.html' %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'frontend/css/day-details.css' %}?v={{latest}}"><script src="https://cdn.jsdelivr.net/npm/chart.js"></script>{% endblock %}
+{% block page_title %}Day Details{% endblock %}
+{% block content %}
+<section class="day-details-page">
+  <header class="day-details-hero"><div><a href="{% url 'analytics' %}" class="back-link">← Back to analytics</a><p class="eyebrow">Business day ledger</p><h1 id="dayTitle">Loading day…</h1><p id="dayState"></p></div><button class="btn-primary" id="openDayStatement">Generate day statement</button></header>
+  <section class="day-summary"><article><span>Opening balance</span><strong id="openingBalance">KES 0</strong></article><article><span>Closing balance</span><strong id="closingBalance">KES 0</strong></article><article><span>Fish sales</span><strong id="fishSales">KES 0</strong></article><article><span>Frying revenues</span><strong id="fryingRevenue">KES 0</strong></article><article><span>Net profit / loss</span><strong id="netProfit">KES 0</strong></article></section>
+  <section class="day-card"><h2>Sale volume by fish size</h2><div class="chart-wrap"><canvas id="saleVolumeChart"></canvas></div></section>
+  <section class="day-grid">
+    <article class="day-card"><h2>Supplies / invoices</h2><div id="invoices"></div></article><article class="day-card"><h2>Sales</h2><div id="sales"></div></article>
+    <article class="day-card"><h2>Expenses</h2><div id="expenses"></div></article><article class="day-card"><h2>Spoilages</h2><div id="spoilages"></div></article>
+    <article class="day-card"><h2>Outside-shop frying</h2><div id="outsideFryings"></div></article><article class="day-card"><h2>Balance payments</h2><div id="balancePayments"></div></article>
+  </section>
+</section>
+<div class="modal-overlay" id="dayStatementModal" hidden><form class="modal-card" id="dayStatementForm"><button type="button" class="modal-close" id="closeDayStatement">×</button><h2>Generate day statement</h2><p>Confirm your password before statement generation. This action will be enabled when the backend statement service is added.</p><label>Your password<input type="password" name="password" required autocomplete="current-password"></label><output id="dayStatementStatus"></output><button class="btn-primary">Confirm and generate</button></form></div>
+{% endblock %}
+{% block extra_js %}<script type="module" src="{% static 'frontend/js/day-details.js' %}?v={{latest}}"></script>{% endblock %}
