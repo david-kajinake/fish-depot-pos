@@ -84,6 +84,7 @@ class Supplier(models.Model):
 #Inventory and the Day ledger
 
 class Day(models.Model):
+    id = models.CharField(max_length= 255, blank= True, primary_key= True)
     date = models.DateField(unique=True)
     opening_balance = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     closing_balance = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
@@ -91,6 +92,11 @@ class Day(models.Model):
 
     def __str__(self):
         return str(self.date)
+
+    def save(self, *args, **kwargs):
+        stringified_date= str(self.date)
+        self.id = stringified_date
+        super().save(*args, **kwargs)
     
 
 class SupplyInvoice(models.Model):
