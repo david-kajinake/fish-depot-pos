@@ -102,7 +102,7 @@ class SaleSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Sale
-        fields = [ 'id', 'day' , 'cashier','cashier_display_name', 'customer' , 'customer_name', 'customer_display_name', 'sale_type' , 'total_amount' , 'amount_paid_now' , 'timestamp' , 'items'  ]
+        fields = [ 'id', 'day' , 'cashier','cashier_display_name', 'customer' , 'customer_name', 'customer_display_name', 'sale_type' , 'total_amount' ,'total_weight','amount_paid_now' , 'timestamp' , 'items'  ]
 
 
 class FishStockSerializer(serializers.ModelSerializer):

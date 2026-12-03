@@ -198,12 +198,18 @@ class Sale(models.Model):
     cashier = models.ForeignKey(User, on_delete=models.PROTECT, related_name="sales")
     customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True)
     sale_type = models.CharField(max_length=10, choices=SALE_TYPES, default='INSTANT')
+    total_weight= models.DecimalField(decimal_places= 2, max_digits= 10, blank= True)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     amount_paid_now = models.DecimalField(max_digits=10, decimal_places=2)
     timestamp = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return f"Fish sold to {self.customer}"
+
+    def save(self, *args, **kwargs):
+        items_weight= sum(sale_item.weight for sale_item in self.items.all() )
+        self.total_weight= items_weight
+        super().save(*args, **kwargs)
 
 
 class SaleItem(models.Model):

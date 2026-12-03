@@ -25,6 +25,7 @@ function render(day) {
     dayState.textContent = day.is_closed ? 'Day closed' : 'Day currently open';
     openingBalance.textContent = money.format(day.opening_balance);
     closingBalance.textContent = money.format(day.closing_balance);
+    totalWeightSold.textContent = `${number.format(day.total_weight_sold || 0)} kg`;
     fishSales.textContent = money.format(day.analytics.fish_sales);
     fryingRevenue.textContent = money.format(day.analytics.frying_revenue);
     netProfit.textContent = money.format(day.analytics.net_profit_loss);

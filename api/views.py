@@ -549,6 +549,8 @@ class SaleViewSet(viewsets.ModelViewSet):
        )
        for item in items_data:
            SaleItem.objects.create(sale=sale, **item)
+       # Persist the aggregate weight after its item rows have been created.
+       sale.save()
 
        if sale.customer and amount_paid != calculated_total:
            sale.customer.debt_balance = Decimal(sale.customer.debt_balance) + (calculated_total - amount_paid)
@@ -610,6 +612,7 @@ class DayViewSet( viewsets.ModelViewSet ):
         day = self.get_object()
         fish_sales = Decimal('0.00')
         frying_revenue = Decimal('0.00')
+        total_weight_sold = Decimal('0.00')
         sales = []
         for sale in day.sales.select_related('customer', 'cashier').prefetch_related('items__fish_size').order_by('timestamp'):
             items = []
@@ -617,6 +620,7 @@ class DayViewSet( viewsets.ModelViewSet ):
                 fish_amount = item.weight * item.rate_charged
                 fish_sales += fish_amount
                 frying_revenue += item.frying_fee_applied
+                total_weight_sold += item.weight
                 items.append({
                     'fish_size': item.fish_size.name, 'weight': item.weight,
                     'quantity': item.quantity, 'rate': item.rate_charged,
@@ -658,6 +662,7 @@ class DayViewSet( viewsets.ModelViewSet ):
         spoilage_value = sum((row['value'] for row in spoilages), Decimal('0.00'))
         return Response({
             'id': day.pk, 'date': day.date, 'opening_balance': day.opening_balance, 'closing_balance': day.closing_balance, 'is_closed': day.is_closed,
+            'total_weight_sold': total_weight_sold,
             'sales': sales, 'outside_fryings': outside_fryings, 'invoices': invoices, 'expenses': expenses,
             'spoilages': spoilages, 'balance_payments': payments,
             'analytics': {'fish_sales': fish_sales, 'frying_revenue': frying_revenue, 'supplies': supplies_total, 'expenses': expenses_total, 'spoilage_value': spoilage_value, 'net_profit_loss': fish_sales + frying_revenue - supplies_total - expenses_total - spoilage_value},
@@ -677,6 +682,8 @@ class DayViewSet( viewsets.ModelViewSet ):
         total_sales = sum( sale.total_amount for sale in current_day.sales.all()  )
         total_supplies = sum( invoice.total_invoice_cost for invoice in current_day.supply_invoices.all())
 
+        total_weight_sold= sum(sale.total_weight for sale in current_day.sales.all())
+
         #Update the closing Balance ( opening + sale - supplies )
         current_day.closing_balance = current_day.opening_balance + total_sales - total_supplies
         current_day.is_closed = True
@@ -689,6 +696,7 @@ class DayViewSet( viewsets.ModelViewSet ):
             { 
                 "message": f"Day {current_day.date} Successfully closed",
                 "total_sales": total_sales , 
+                'total_weight_sold': total_weight_sold,
                 "closing_balance": current_day.closing_balance ,
             } ,
             status= status.HTTP_200_OK ,
