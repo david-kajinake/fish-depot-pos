@@ -7,6 +7,12 @@ api/migrations/*
 !api/migrations/0016_user_can_modify_fish_size.py
 !api/migrations/0017_expense_recorded_by.py
 !api/migrations/0018_supplyinvoice_recorded_by_balancepayment_recorded_by.py
+!api/migrations/0019_alter_day_id.py
+!api/migrations/0020_sale_total_weight.py
+!api/migrations/0021_received_stock_and_reconciliation.py
+!api/migrations/0022_received_stock_weight_loss.py
+!api/migrations/0023_backfill_legacy_received_stock.py
+!api/migrations/0024_remove_fishsize_current_stock_qty.py
 api/utils/__pycache__/
 core/__pycache__/
 frontend/__pycache__/

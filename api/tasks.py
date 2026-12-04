@@ -3,7 +3,7 @@
 from celery import shared_task
 from django.core.mail import EmailMessage
 
-from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoilage, SystemSetting
+from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoilage, StockReconciliation, SystemSetting
 from django.utils import timezone
 from decimal import Decimal
 from api.utils.generate_statement import StatementGenerator
@@ -115,6 +115,9 @@ def close_day_automatically(day_value):
     day = Day.objects.filter(date=day_value, is_closed=False).first()
     if not day:
         return 'No open day to close.'
+    counted_size_ids = set(StockReconciliation.objects.filter(day=day).values_list('fish_size_id', flat=True))
+    if FishSize.objects.exclude(pk__in=counted_size_ids).exists():
+        return 'Day remains open: final physical stock counts are required before closing.'
     sales = sum((sale.total_amount for sale in day.sales.all()), Decimal('0.00'))
     supplies = sum((invoice.total_invoice_cost for invoice in day.supply_invoices.all()), Decimal('0.00'))
     day.closing_balance = day.opening_balance + sales - supplies

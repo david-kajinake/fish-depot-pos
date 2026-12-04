@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin
 from .models import (
                      User, Customer, Supplier , 
                      Day, SupplyInvoice, FishSize, 
-                     FishStock, Sale , SaleItem, OutsideFrying , BalancePayment , Expense, LoginAttempt
+                     FishStock, ReceivedStock, StockReconciliation, Sale , SaleItem, OutsideFrying , BalancePayment , Expense, LoginAttempt
                     )
 
 class CustomUserAdmin(UserAdmin):
@@ -27,5 +27,5 @@ admin.site.register(User, CustomUserAdmin)
 admin.site.register([
   Customer , Supplier , 
     Day, SupplyInvoice, FishSize, 
-    FishStock, Sale, SaleItem, OutsideFrying , LoginAttempt, BalancePayment, Expense
+    FishStock, ReceivedStock, StockReconciliation, Sale, SaleItem, OutsideFrying , LoginAttempt, BalancePayment, Expense
 ])

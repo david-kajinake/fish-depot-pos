@@ -3,9 +3,10 @@ from django.db import transaction
 from django.utils import timezone
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError as DjangoValidationError
+from decimal import Decimal
 from .models import ( User, Customer, Supplier,
                       FishSize, Day, Sale, SaleItem, 
-                      SupplyInvoice, FishStock, Spoilage,
+                      SupplyInvoice, FishStock, ReceivedStock, StockReconciliation, Spoilage,
                       OutsideFrying, BalancePayment, 
                       Expense, LoginAttempt,
                       SystemSetting, UserSetting
@@ -68,7 +69,9 @@ class BalancePaymentSerializer(serializers.ModelSerializer):
         
 class FishSizeSerializer( serializers.ModelSerializer ):
     def validate(self, attrs):
-        for field in ('current_stock_kg', 'current_stock_qty', 'buying_price_per_kg', 'retail_price_per_kg', 'wholesale_price_per_kg', 'frying_fee'):
+        if self.instance and 'current_stock_kg' in attrs:
+            raise serializers.ValidationError({'current_stock_kg': 'Use a physical stock update to change available weight.'})
+        for field in ('current_stock_kg', 'buying_price_per_kg', 'retail_price_per_kg', 'wholesale_price_per_kg', 'frying_fee'):
             value = attrs.get(field)
             if value is not None and value < 0:
                 raise serializers.ValidationError({field: 'Enter zero or a positive value.'})
@@ -122,27 +125,69 @@ class FishStockSerializer(serializers.ModelSerializer):
         read_only_fields = ['total_cost']
 
 
+class ReceivedStockSerializer(serializers.ModelSerializer):
+    fish_size_name = serializers.ReadOnlyField(source='fish_size.name')
+    weight = serializers.DecimalField(source='weight_received', max_digits=10, decimal_places=2)
+    rate = serializers.DecimalField(source='unit_cost', max_digits=10, decimal_places=2)
+
+    class Meta:
+        model = ReceivedStock
+        fields = ['id', 'fish_size', 'fish_size_name', 'weight', 'rate', 'total_cost', 'claimed_weight', 'weight_loss', 'recorded_by', 'timestamp']
+        read_only_fields = ['id', 'total_cost', 'claimed_weight', 'weight_loss', 'recorded_by', 'timestamp']
+
+
+class StockReconciliationSerializer(serializers.ModelSerializer):
+    fish_size_name = serializers.ReadOnlyField(source='fish_size.name')
+    recorded_by_name = serializers.ReadOnlyField(source='recorded_by.name')
+
+    class Meta:
+        model = StockReconciliation
+        fields = ['id', 'day', 'fish_size', 'fish_size_name', 'system_weight', 'physical_weight', 'variance_weight', 'recorded_by', 'recorded_by_name', 'timestamp']
+        read_only_fields = ['id', 'day', 'system_weight', 'variance_weight', 'recorded_by', 'timestamp']
+
+
 class SupplyInvoiceSerializer( serializers.ModelSerializer ):
 
         #stock_items must match the related_name we set in models.py
         stock_items = FishStockSerializer( many= True )
+        received_items = ReceivedStockSerializer(many=True)
         supplier_name = serializers.ReadOnlyField( source= 'supplier.name' )
         recorded_by_name = serializers.ReadOnlyField(source='recorded_by.name')
+        received_total_weight = serializers.SerializerMethodField()
+        weight_loss = serializers.SerializerMethodField()
+        received_total_value = serializers.SerializerMethodField()
+        stock_value_difference = serializers.SerializerMethodField()
+
+        def get_received_total_weight(self, invoice):
+            return sum((item.weight_received for item in invoice.received_items.all()), Decimal('0.00'))
+
+        def get_weight_loss(self, invoice):
+            return invoice.total_weight - self.get_received_total_weight(invoice)
+
+        def get_received_total_value(self, invoice):
+            return sum((item.total_cost for item in invoice.received_items.all()), Decimal('0.00'))
+
+        def get_stock_value_difference(self, invoice):
+            # This is informational only. The supplier is paid the invoice amount,
+            # not the value calculated from the physical weighing.
+            return invoice.invoice_amount - self.get_received_total_value(invoice)
         class Meta:
             model = SupplyInvoice
             fields= ['id', 'day' , 'supplier' ,'supplier_name',
                      'invoice_amount', 'extra_fees', 'total_invoice_cost',
-                     'amount_paid_to_supplier', 'timestamp', 'stock_items',
-                      'total_weight', 'recorded_by', 'recorded_by_name'
+                      'amount_paid_to_supplier', 'timestamp', 'stock_items', 'received_items',
+                      'total_weight', 'received_total_weight', 'weight_loss', 'received_total_value',
+                      'stock_value_difference', 'recorded_by', 'recorded_by_name'
                      ]
             #Make the total_invoice_cost read only
-            read_only_fields = ['total_invoice_cost' , 'total_weight','day']
+            read_only_fields = ['total_invoice_cost', 'total_weight', 'day', 'amount_paid_to_supplier']
 
 
         @transaction.atomic # The Magic Shield: Either save All or Save nothing. can't save partial
         def create(self, validated_data):
             #Extract the list of fish from the request
-            stock_items_data = validated_data.pop( 'stock_items' )
+            stock_items_data = validated_data.pop('stock_items')
+            received_items_data = validated_data.pop('received_items')
 
             #Handle the Day logic. frontend doesn't
             today = timezone.now().date()
@@ -159,15 +204,34 @@ class SupplyInvoiceSerializer( serializers.ModelSerializer ):
 
             #Loop through and create each FishStock
             for  item_data in stock_items_data:
-                """
-                When we call create() here, it triggers the FishStock.save() method.
-                the custom save() method will automatically update the FishSize current_stock , 
-                and the SupplyInvoice total_invoice_cost.
-                """
                 FishStock.objects.create(
                     invoice = invoice , 
                     **item_data
                 )
+            # The physical receipt, not supplier claim rows, establishes stock.
+            claimed_weights = {}
+            for item in stock_items_data:
+                claimed_weights[item['fish_size'].pk] = claimed_weights.get(item['fish_size'].pk, Decimal('0.00')) + item['weight_received']
+            claimed_sizes = set(claimed_weights)
+            if any(item['fish_size'].pk not in claimed_sizes for item in received_items_data):
+                raise serializers.ValidationError({'received_items': 'Every received fish size must appear on the supplier claim.'})
+            for item_data in received_items_data:
+                fish_size = FishSize.objects.select_for_update().get(pk=item_data['fish_size'].pk)
+                weight = item_data['weight_received']
+                ReceivedStock.objects.create(
+                    invoice=invoice, recorded_by=recorded_by,
+                    claimed_weight=claimed_weights[item_data['fish_size'].pk], **item_data,
+                )
+                fish_size.current_stock_kg += weight
+                fish_size.buying_price_per_kg = item_data['unit_cost']
+                fish_size.save(update_fields=['current_stock_kg', 'buying_price_per_kg'])
+            invoice.invoice_amount = sum((item.weight_received * item.unit_buying_price for item in invoice.stock_items.all()), Decimal('0.00'))
+            invoice.total_weight = sum((item.weight_received for item in invoice.stock_items.all()), Decimal('0.00'))
+            invoice.total_invoice_cost = invoice.invoice_amount + Decimal(str(invoice.extra_fees))
+            # The supplier's claim is the payment record. The physical receipt's
+            # calculated value is retained only to explain stock-value variance.
+            invoice.amount_paid_to_supplier = invoice.total_invoice_cost
+            invoice.save(update_fields=['invoice_amount', 'total_weight', 'total_invoice_cost', 'amount_paid_to_supplier'])
             return invoice
 
 
@@ -186,8 +250,6 @@ class SpoilageSerializer(serializers.ModelSerializer):
         fish_size = attrs['fish_size']
         if attrs['weight'] > fish_size.current_stock_kg:
             raise serializers.ValidationError({'weight': 'Spoilage weight cannot exceed the available stock.'})
-        if attrs['quantity'] > fish_size.current_stock_qty:
-            raise serializers.ValidationError({'quantity': 'Spoilage quantity cannot exceed the available stock.'})
         return attrs
 
     def create(self, validated_data):

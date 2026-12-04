@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import Customer, Day, Expense, FishSize, LoginAttempt, OutsideFrying, Sale, SaleItem, Spoilage, Supplier, SupplyInvoice, User
-from .tasks import notify_invalid_login_attempt
+from .tasks import notify_multiple_invalid_login_attempts
 from .utils.generate_statement import StatementGenerator
 
 
@@ -22,7 +22,7 @@ class CustomerDebtFlowTests(TestCase):
         self.client.force_authenticate(self.user)
 
     def test_sale_creates_named_customer_and_adds_only_unpaid_balance(self):
-        FishSize.objects.create(name='1', current_stock_kg=Decimal('20'), current_stock_qty=20,
+        FishSize.objects.create(name='1', current_stock_kg=Decimal('20'),
                                 buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
                                 wholesale_price_per_kg=Decimal('180'))
         response = self.client.post('/api/sales/', {
@@ -35,7 +35,7 @@ class CustomerDebtFlowTests(TestCase):
 
     def test_overpayment_settles_existing_debt_after_the_current_sale(self):
         customer = Customer.objects.create(name='Amina', debt_balance=Decimal('1200.00'))
-        FishSize.objects.create(name='1', current_stock_kg=Decimal('20'), current_stock_qty=20,
+        FishSize.objects.create(name='1', current_stock_kg=Decimal('20'),
                                 buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
                                 wholesale_price_per_kg=Decimal('180'))
         response = self.client.post('/api/sales/', {
@@ -49,7 +49,7 @@ class CustomerDebtFlowTests(TestCase):
 
     def test_frying_fee_is_included_and_insufficient_stock_rejects_entire_sale(self):
         customer = Customer.objects.create(name='Amina')
-        fish_size = FishSize.objects.create(name='1', current_stock_kg=Decimal('5'), current_stock_qty=5,
+        fish_size = FishSize.objects.create(name='1', current_stock_kg=Decimal('5'),
                                             buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
                                             wholesale_price_per_kg=Decimal('180'))
         payload = {
@@ -66,7 +66,6 @@ class CustomerDebtFlowTests(TestCase):
         self.assertEqual(rejected.status_code, 400)
         fish_size.refresh_from_db()
         self.assertEqual(fish_size.current_stock_kg, Decimal('0.00'))
-        self.assertEqual(fish_size.current_stock_qty, 0)
 
     def test_balance_payment_reduces_debt(self):
         customer = Customer.objects.create(name='Amina', debt_balance=Decimal('600.00'))
@@ -87,7 +86,7 @@ class CustomerDebtFlowTests(TestCase):
         day = Day.objects.create(date='2026-10-07')
         customer = Customer.objects.create(name='Amina')
         fish_size = FishSize.objects.create(
-            name='Analytics fish', current_stock_kg=Decimal('10'), current_stock_qty=10,
+            name='Analytics fish', current_stock_kg=Decimal('10'),
             buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
             wholesale_price_per_kg=Decimal('180'),
         )
@@ -163,25 +162,24 @@ class LoginAttemptAlertTests(TestCase):
         self.client = APIClient()
         self.payload = {'username': 'cashier', 'password': 'almost-right'}
 
-    @patch('api.views.tasks.notify_invalid_login_attempt.delay')
+    @patch('api.views.tasks.notify_multiple_invalid_login_attempts.delay')
     def test_third_consecutive_failure_is_saved_and_queued_for_notification(self, delay):
         self.assertEqual(self.client.post('/api/login-attempts/', self.payload, format='json').status_code, 200)
         self.assertEqual(self.client.post('/api/login-attempts/', self.payload, format='json').status_code, 200)
         response = self.client.post('/api/login-attempts/', self.payload, format='json')
 
         self.assertEqual(response.status_code, 202)
-        self.assertEqual(LoginAttempt.objects.count(), 1)
-        attempt = LoginAttempt.objects.get()
-        self.assertEqual(attempt.attempts_status, 'FAILED')
-        self.assertEqual(response.data['username'], 'cashier')
-        self.assertNotIn('password', response.data)
+        self.assertEqual(LoginAttempt.objects.count(), 3)
+        self.assertEqual(LoginAttempt.objects.filter(attempts_status='FAILED').count(), 3)
         delay.assert_called_once_with(
-            contact_to_notify='admin@example.com', username='cashier', password='almost-right'
+            contact_to_notify='admin@example.com', client_ip='127.0.0.1',
+            attempts=[{'username': 'cashier', 'password': 'almost-right'}] * 3,
         )
 
     def test_alert_task_sends_html_email_with_attempted_credentials(self):
-        notify_invalid_login_attempt.run(
-            contact_to_notify='admin@example.com', username='cashier', password='almost-right'
+        notify_multiple_invalid_login_attempts.run(
+            contact_to_notify='admin@example.com', client_ip='127.0.0.1',
+            attempts=[{'username': 'cashier', 'password': 'almost-right'}] * 3,
         )
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['admin@example.com'])

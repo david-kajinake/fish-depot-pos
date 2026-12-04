@@ -14,7 +14,7 @@ from .views import(
     UsersViewset,
     CustomerViewSet , FishViewSet, SaleViewSet, 
     SupplyInvoiceViewSet, SpoilageViewSet, DayViewSet , SupplierViewsSet ,
-    OutsideFryingViewSet, ExpenseViewSet
+    OutsideFryingViewSet, StockReconciliationViewSet, ExpenseViewSet
 ) #VIEWSETS
 
 router = DefaultRouter()
@@ -25,6 +25,7 @@ router.register(r'supply-invoices',SupplyInvoiceViewSet)
 router.register(r'spoilages', SpoilageViewSet, basename='spoilage')
 router.register(r'sales',SaleViewSet) , 
 router.register(r'outside-frying', OutsideFryingViewSet) , 
+router.register(r'stock-reconciliations', StockReconciliationViewSet, basename='stock-reconciliation'),
 router.register(r'expenses', ExpenseViewSet, basename= "expenses" )
 router.register(r'fish-sizes',FishViewSet) , 
 router.register(r'days',DayViewSet),

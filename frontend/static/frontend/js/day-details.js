@@ -33,7 +33,7 @@ function render(day) {
 
     invoices.innerHTML = day.invoices.length ? `<div class="ledger-list">${day.invoices.map((invoice) => row(
         `${invoice.supplier} · ${money.format(invoice.total_cost)}`,
-        `${number.format(invoice.weight)} kg · fish ${money.format(invoice.fish_cost)} · extras ${money.format(invoice.extra_fees)}`,
+        `Claimed ${number.format(invoice.weight)} kg · physically received ${number.format(invoice.received_weight)} kg · loss ${number.format(invoice.weight_loss)} kg<br>${invoice.received_items.map((item) => `${esc(item.fish_size__name)}: ${number.format(item.weight_received)} kg received`).join('<br>') || 'No physical receipt recorded'}`,
         `Recorded by ${invoice.recorded_by} · paid ${money.format(invoice.amount_paid)}`
     )).join('')}</div>` : empty('No supply invoices were recorded.');
     sales.innerHTML = day.sales.length ? `<div class="ledger-list">${day.sales.map((sale) => row(
@@ -43,6 +43,7 @@ function render(day) {
     )).join('')}</div>` : empty('No fish sales were recorded.');
     expenses.innerHTML = day.expenses.length ? `<div class="ledger-list">${day.expenses.map((expense) => row(expense.item_name, money.format(expense.amount), `Recorded by ${expense.recorded_by}`)).join('')}</div>` : empty('No expenses were recorded.');
     spoilages.innerHTML = day.spoilages.length ? `<div class="ledger-list">${day.spoilages.map((spoilage) => row(spoilage.fish_size, `${number.format(spoilage.weight)} kg · ${spoilage.quantity} pieces · estimated loss ${money.format(spoilage.value)}`, `Recorded by ${spoilage.recorded_by}`)).join('')}</div>` : empty('No spoilages were recorded.');
+    stockReconciliations.innerHTML = day.stock_reconciliations.length ? `<div class="ledger-list">${day.stock_reconciliations.map((count) => row(count.fish_size, `System ${number.format(count.system_weight)} kg · physical ${number.format(count.physical_weight)} kg · variance ${number.format(count.variance_weight)} kg`, `Recorded by ${count.recorded_by}`)).join('')}</div>` : empty('No physical stock updates were recorded.');
     outsideFryings.innerHTML = day.outside_fryings.length ? `<div class="ledger-list">${day.outside_fryings.map((frying) => row(frying.source, `${frying.quantity} pieces · ${money.format(frying.total_fee)}`)).join('')}</div>` : empty('No outside-shop frying was recorded.');
     balancePayments.innerHTML = day.balance_payments.length ? `<div class="ledger-list">${day.balance_payments.map((payment) => row(payment.customer, `${money.format(payment.amount)} paid · remaining balance ${money.format(payment.remaining_balance)}`, `Recorded by ${payment.recorded_by}`)).join('')}</div>` : empty('No balance payments were recorded.');
     renderSaleVolume(day.sales);

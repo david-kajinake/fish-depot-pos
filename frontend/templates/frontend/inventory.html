@@ -23,6 +23,7 @@
             <button id="open-statement-modal-button" class="btn-secondary">
                 <i class="fa-solid fa-file-pdf"></i> Send Statement
             </button>
+            <button id="open-stock-update-button" class="btn-secondary" type="button"><i class="fa-solid fa-scale-balanced"></i> Update Stock</button>
             <button id="open-supply-modal-button" class="btn-primary">
                 <i class="fa-solid fa-boxes-packing"></i> Record New Supply
             </button>
@@ -115,8 +116,7 @@
                 <input id="fishSizeId" type="hidden">
                 <div class="fish-size-fields">
                     <div class="form-group"><label for="fishSizeName">Name / size</label><input id="fishSizeName" maxlength="50" required placeholder="e.g. 4"></div>
-                    <div class="form-group"><label for="fishSizeQuantity">Current stock quantity</label><input id="fishSizeQuantity" min="0" type="number" required value="0"></div>
-                    <div class="form-group"><label for="fishSizeWeight">Current stock weight (kg)</label><input id="fishSizeWeight" min="0" step="0.01" type="number" required value="0"></div>
+                    <div class="form-group"><label for="fishSizeWeight">Starting stock weight (kg)</label><input id="fishSizeWeight" min="0" step="0.01" type="number" required value="0"><small>For initial setup only. Use Update Stock for later physical counts.</small></div>
                     <div class="form-group"><label for="fishSizeBuyingPrice">Buying price / kg</label><input id="fishSizeBuyingPrice" min="0" step="0.01" type="number" required value="0"></div>
                     <div class="form-group"><label for="fishSizeRetailPrice">Retail price / kg</label><input id="fishSizeRetailPrice" min="0" step="0.01" type="number" required value="0"></div>
                     <div class="form-group"><label for="fishSizeWholesalePrice">Wholesale price / kg</label><input id="fishSizeWholesalePrice" min="0" step="0.01" type="number" required value="0"></div>
@@ -150,7 +150,7 @@
             <button id="toggleSpoilageForm" class="btn-secondary" type="button">Record spoilage</button></div>
         <form id="spoilageForm" class="spoilage-form hidden">
             <div class="form-group"><label for="spoilageFishSize">Fish size</label><select id="spoilageFishSize" required><option value="">Select size</option></select></div>
-            <div class="form-group"><label for="spoilageQuantity">Quantity</label><input id="spoilageQuantity" min="1" type="number" required></div>
+            <div class="form-group"><label for="spoilageQuantity">Pieces affected <small>(optional, does not change stock)</small></label><input id="spoilageQuantity" min="0" type="number" value="0"></div>
             <div class="form-group"><label for="spoilageWeight">Weight (kg)</label><input id="spoilageWeight" min="0.01" step="0.01" type="number" required></div>
             <div class="form-actions"><button class="btn-primary" type="submit">Save spoilage</button></div>
         </form>
@@ -158,18 +158,21 @@
     </section>
 </div>
 
+<div id="stockUpdateModal" class="modal-overlay" hidden><div class="modal-content statement-modal-content"><div class="modal-header"><div><h3><i class="fa-solid fa-scale-balanced"></i> Physical stock update</h3><p>Weigh a fish size. The variance is permanently recorded as stock loss or gain.</p></div><button type="button" id="close-stock-update-button" class="close-btn">&times;</button></div><form id="stockUpdateForm" class="statement-form"><div class="form-group"><label>Fish size<select id="stockUpdateFishSize" required></select></label></div><div class="form-group"><label>Physical weight (kg)<input id="stockUpdateWeight" min="0" step="0.01" type="number" required></label></div><output id="stockUpdateStatus"></output><div class="modal-actions-bar"><button type="submit" class="btn-primary">Save measured stock</button></div></form></div></div>
+
 <!-- RECORD SUPPLY MODAL -->
 <div id="supplyModal" class="modal-overlay">
     <div class="modal-content large" id="supply-modal-content">
         <div class="modal-header">
             <div>
                 <h3><i class="fa-solid fa-file-circle-plus"></i> Record Supply Invoice</h3>
-                <p>Receive stock from vendor and update current inventory</p>
+                <p>Record the supplier invoice first, then the physical weights accepted into depot stock.</p>
             </div>
             <button id="close-supply-modal-button" class="close-btn">&times;</button>
         </div>
         
         <form id="supply-form">
+            <div class="supply-explainer"><h4>Step 1 — Supplier's claimed stock (invoice and payment record)</h4><p>Record exactly what the supplier says was sent, including pieces, weights, and rates. The claim total is the amount paid to the supplier. It does <strong>not</strong> increase available depot stock.</p></div>
             <div class="form-meta-grid">
                 <div class="form-group">
                     <label for="supplierSelect">Supplier Name <span class="required">*</span></label>
@@ -210,15 +213,25 @@
                     </tfoot>
                 </table>
             </div>
+            <button type="button" id="add-supply-row-button" class="btn-secondary">
+                <i class="fa-solid fa-plus"></i> Add Item Row
+            </button>
+
+            <div class="received-stock-section">
+                <div class="section-heading"><h4>Step 2 — Physical stock weighed size-by-size (live inventory)</h4><p>Enter the actual weights accepted at the depot. These weights, not the claim weights, increase available stock. The calculated measured value is for comparison only and may differ from the supplier payment.</p></div>
+                <div class="table-responsive modal-table-wrapper"><table class="dynamic-form-table"><thead><tr><th>FISH SIZE</th><th>ACTUAL WEIGHT (KG)</th><th>RATE (PER KG)</th><th>MEASURED VALUE (KES)</th><th></th></tr></thead><tbody id="receivedRowContainer"></tbody><tfoot><tr class="total-row"><td>ACTUAL RECEIVED</td><td id="receivedTotalWeight">0.00</td><td>—</td><td id="receivedTotalAmount">0.00</td><td></td></tr></tfoot></table></div>
+                <button type="button" id="add-received-row-button" class="btn-secondary"><i class="fa-solid fa-plus"></i> Add weighed size</button>
+            </div>
+
+            <aside id="stockReceiptComparison" class="stock-receipt-comparison" aria-live="polite">
+                Enter both sections to compare the supplier's claim with the physical receipt.
+            </aside>
 
             <div class="modal-actions-bar">
-                <button type="button" id="add-supply-row-button" class="btn-secondary">
-                    <i class="fa-solid fa-plus"></i> Add Item Row
-                </button>
                 <div class="action-buttons-right">
                     <button type="button" class="btn-cancel" id="cancel-modal-btn">Cancel</button>
                     <button type="submit" class="btn-primary" id="save-invoice-btn">
-                        <i class="fa-solid fa-floppy-disk"></i> Save Invoice & Update Stock
+                        <i class="fa-solid fa-floppy-disk"></i> Save claim & actual received stock
                     </button>
                 </div>
             </div>

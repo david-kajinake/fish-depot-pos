@@ -1,5 +1,5 @@
 import { apiFetch } from './session.js';
-import { collectSupplyItems, supplyTotals } from './utils/inventory-utils.js';
+import { collectReceivedItems, collectSupplyItems, supplyTotals } from './utils/inventory-utils.js';
 import { queueStatement, statementPayload, waitForStatement } from './utils/statementTasks.js';
 
 /* --- INVENTORY MODULE LOGIC --- */
@@ -30,6 +30,38 @@ window.updateGrandTotals = function() {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
+    window.updateStockReceiptComparison();
+};
+
+window.calculateReceivedRow = function(inputElement) {
+    const row = inputElement.closest('tr');
+    const weight = Number(row.querySelector('.received-weight').value) || 0;
+    const rate = Number(row.querySelector('.received-rate').value) || 0;
+    row.querySelector('.received-amount').innerText = (weight * rate).toFixed(2);
+    window.updateReceivedTotals();
+};
+
+window.updateReceivedTotals = function() {
+    const rows = [...document.querySelectorAll('#receivedRowContainer tr')];
+    const totals = rows.reduce((value, row) => ({
+        weight: value.weight + (Number(row.querySelector('.received-weight').value) || 0),
+        amount: value.amount + (Number(row.querySelector('.received-amount').textContent) || 0),
+    }), { weight: 0, amount: 0 });
+    document.getElementById('receivedTotalWeight').innerText = totals.weight.toFixed(2);
+    document.getElementById('receivedTotalAmount').innerText = totals.amount.toFixed(2);
+    window.updateStockReceiptComparison();
+};
+
+window.updateStockReceiptComparison = function() {
+    const comparison = document.getElementById('stockReceiptComparison');
+    if (!comparison) return;
+    const claimWeight = Number(document.getElementById('totalWeight')?.textContent.replace(/,/g, '')) || 0;
+    const receivedWeight = Number(document.getElementById('receivedTotalWeight')?.textContent.replace(/,/g, '')) || 0;
+    const claimAmount = Number(document.getElementById('totalAmount')?.textContent.replace(/,/g, '')) || 0;
+    const measuredValue = Number(document.getElementById('receivedTotalAmount')?.textContent.replace(/,/g, '')) || 0;
+    const weightDifference = claimWeight - receivedWeight;
+    const valueDifference = claimAmount - measuredValue;
+    comparison.innerHTML = `<strong>Claim vs physical receipt</strong><span>Weight difference: ${weightDifference.toFixed(2)} kg</span><span>Value difference: KES ${valueDifference.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><small>The supplier payment remains the claimed invoice amount.</small>`;
 };
 
 /* --- DOM Content Loaded Initialization --- */
@@ -47,6 +79,29 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('close-supply-modal-button').addEventListener('click', closeSupplyModal);
     document.getElementById('cancel-modal-btn').addEventListener('click', closeSupplyModal);
     document.getElementById('add-supply-row-button').addEventListener('click', addSupplyRow);
+    document.getElementById('add-received-row-button').addEventListener('click', addReceivedRow);
+    const stockUpdateModal = document.getElementById('stockUpdateModal');
+    document.getElementById('open-stock-update-button').addEventListener('click', () => {
+        const select = document.getElementById('stockUpdateFishSize');
+        select.innerHTML = '<option value="">Select size</option>' + fishSizesData.map((fish) => `<option value="${fish.id}">Size ${fish.name} · system ${Number(fish.current_stock_kg).toFixed(2)} kg</option>`).join('');
+        stockUpdateModal.hidden = false;
+        // The inventory stylesheet hides every modal overlay with display:none.
+        // Removing `hidden` alone therefore leaves this modal invisible.
+        stockUpdateModal.style.display = 'flex';
+    });
+    document.getElementById('close-stock-update-button').addEventListener('click', () => {
+        stockUpdateModal.hidden = true;
+        stockUpdateModal.style.display = 'none';
+    });
+    document.getElementById('stockUpdateForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const status = document.getElementById('stockUpdateStatus');
+        const response = await apiFetch('/api/stock-reconciliations/', { method: 'POST', body: JSON.stringify({ fish_size: document.getElementById('stockUpdateFishSize').value, physical_weight: document.getElementById('stockUpdateWeight').value }) });
+        if (!response.ok) { status.textContent = 'Could not save physical stock count.'; return; }
+        const count = await response.json();
+        status.textContent = `Saved. Variance: ${Number(count.variance_weight).toFixed(2)} kg.`;
+        await loadLiveStock();
+    });
 
     const fishSizesSection = document.getElementById('fishSizesSection');
     document.getElementById('toggleFishSizes').addEventListener('click', () => {
@@ -126,7 +181,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (fishSizesData.length === 0) await loadLiveStock();
         supplyModal.style.display = 'flex';
         document.getElementById('supplyRowContainer').innerHTML = '';
+        document.getElementById('receivedRowContainer').innerHTML = '';
         addSupplyRow();
+        addReceivedRow();
         await loadSuppliers();
     }
 
@@ -134,6 +191,7 @@ document.addEventListener("DOMContentLoaded", () => {
         supplyModal.style.display = 'none';
         document.getElementById('supply-form').reset();
         window.updateGrandTotals();
+        window.updateReceivedTotals();
     }
 
     async function loadSuppliers() {
@@ -165,6 +223,19 @@ document.addEventListener("DOMContentLoaded", () => {
         `;
         container.appendChild(row);
         populateSizeDropdown(row.querySelector('.row-size'));
+    }
+
+    function addReceivedRow() {
+        const container = document.getElementById('receivedRowContainer');
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td><select class="received-size" required></select></td>
+            <td><input type="number" step="0.01" class="received-weight" value="0" min="0" oninput="calculateReceivedRow(this)"></td>
+            <td><input type="number" step="0.01" class="received-rate" value="0" min="0" oninput="calculateReceivedRow(this)"></td>
+            <td class="received-amount">0.00</td>
+            <td class="text-center"><button type="button" class="btn-remove-row" onclick="this.closest('tr').remove(); updateReceivedTotals();">&times;</button></td>`;
+        container.appendChild(row);
+        populateSizeDropdown(row.querySelector('.received-size'));
     }
 
     function populateSizeDropdown(selectElement) {
@@ -249,7 +320,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         list.innerHTML = fishSizesData.map((fish) => `
             <article class="fish-size-item">
-                <div><strong>Size ${escapeHtml(fish.name)}</strong><small>${Number(fish.current_stock_qty || 0)} pcs · ${Number(fish.current_stock_kg || 0).toFixed(2)} kg</small></div>
+                <div><strong>Size ${escapeHtml(fish.name)}</strong><small>${Number(fish.current_stock_kg || 0).toFixed(2)} kg available</small></div>
                 <div class="fish-size-item-prices"><span>Buy ${formatMoney(fish.buying_price_per_kg)}/kg</span><span>Retail ${formatMoney(fish.retail_price_per_kg)}/kg</span><span>Wholesale ${formatMoney(fish.wholesale_price_per_kg)}/kg</span><span>Fry ${formatMoney(fish.frying_fee)}</span></div>
                 <div class="fish-size-item-actions"><button class="fish-size-edit" data-id="${escapeHtml(fish.id)}" type="button">Edit</button><button class="fish-size-delete" data-id="${escapeHtml(fish.id)}" type="button">Delete</button></div>
             </article>`).join('');
@@ -262,7 +333,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!fish) return;
         document.getElementById('fishSizeId').value = fish.id;
         document.getElementById('fishSizeName').value = fish.name;
-        document.getElementById('fishSizeQuantity').value = fish.current_stock_qty;
         document.getElementById('fishSizeWeight').value = fish.current_stock_kg;
         document.getElementById('fishSizeBuyingPrice').value = fish.buying_price_per_kg;
         document.getElementById('fishSizeRetailPrice').value = fish.retail_price_per_kg;
@@ -288,13 +358,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const submitButton = document.getElementById('saveFishSize');
         const payload = {
             name: document.getElementById('fishSizeName').value.trim(),
-            current_stock_qty: Number(document.getElementById('fishSizeQuantity').value),
             current_stock_kg: document.getElementById('fishSizeWeight').value,
             buying_price_per_kg: document.getElementById('fishSizeBuyingPrice').value,
             retail_price_per_kg: document.getElementById('fishSizeRetailPrice').value,
             wholesale_price_per_kg: document.getElementById('fishSizeWholesalePrice').value,
             frying_fee: document.getElementById('fishSizeFryingFee').value,
         };
+        if (id) delete payload.current_stock_kg;
         submitButton.disabled = true;
         try {
             const response = await apiFetch(id ? `/api/fish-sizes/${encodeURIComponent(id)}/` : '/api/fish-sizes/', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(payload) });
@@ -405,12 +475,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     </div>
                     <div class="invoice-meta">
                         <div>
-                            <span style="font-size: 0.8rem; color: var(--text-muted);">Total Weight:</span>
-                            <strong>${parseFloat(supply.total_weight || 0).toFixed(2)} KG</strong>
+                            <span style="font-size: 0.8rem; color: var(--text-muted);">Claimed / received:</span>
+                            <strong>${parseFloat(supply.total_weight || 0).toFixed(2)} / ${parseFloat(supply.received_total_weight || 0).toFixed(2)} KG</strong>
+                            <small class="stock-loss-note">Loss: ${parseFloat(supply.weight_loss || 0).toFixed(2)} KG</small>
                         </div>
                         <div>
-                            <span style="font-size: 0.8rem; color: var(--text-muted);">Cost:</span>
-                            <strong style="color: var(--ocean-blue);">KES ${parseFloat(supply.total_invoice_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</strong>
+                            <span style="font-size: 0.8rem; color: var(--text-muted);">Supplier paid / measured value:</span>
+                            <strong style="color: var(--ocean-blue);">KES ${parseFloat(supply.amount_paid_to_supplier || supply.total_invoice_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2})} / KES ${parseFloat(supply.received_total_value || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</strong>
+                            <small class="stock-loss-note">Value difference: KES ${parseFloat(supply.stock_value_difference || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</small>
                         </div>
                         <i class="fa-solid fa-chevron-down invoice-details-toggle"></i>
                     </div>
@@ -462,6 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
         };
 
         invoiceData.stock_items = collectSupplyItems(document.querySelectorAll("#supplyRowContainer tr"));
+        invoiceData.received_items = collectReceivedItems(document.querySelectorAll("#receivedRowContainer tr"));
 
         if (!invoiceData.supplier) {
             alert('Select a supplier before recording this delivery.');
@@ -470,6 +543,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (invoiceData.stock_items.length === 0) {
             alert("Add at least one item with a fish size, positive quantity, weight, and rate.");
+            return;
+        }
+        if (invoiceData.received_items.length === 0) {
+            alert('Record the actual received weight for at least one fish size.');
             return;
         }
 
@@ -481,7 +558,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             if (response.ok) {
-                alert("Supply invoice successfully recorded and stock updated!");
+                alert("Supplier claim and actual received stock recorded. Available stock now uses the actual weights.");
                 closeSupplyModal();
                 loadLiveStock();
                 fetchPastSupplyInvoices();

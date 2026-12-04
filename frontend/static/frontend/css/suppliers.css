@@ -379,3 +379,7 @@ table td {
     background: transparent; color: var(--text-muted); border: 1px solid var(--border-light);
     padding: 0.65rem 1rem; border-radius: 8px; cursor: pointer; font-weight: 600;
 }
+.invoice-table-wrap h5 { color: var(--ocean-blue); font-size: .82rem; margin: 1rem .75rem .35rem; }
+.invoice-table-wrap h5:first-child { margin-top: .6rem; }
+.weight-loss { color: #b45309 !important; font-weight: 800; }
+.weight-match { color: #057565 !important; font-weight: 800; }

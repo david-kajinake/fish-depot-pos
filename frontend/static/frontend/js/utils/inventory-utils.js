@@ -14,3 +14,11 @@ export function supplyTotals(rows) {
         amount: totals.amount + (Number(row.querySelector('.row-amount').textContent) || 0),
     }), { quantity: 0, weight: 0, amount: 0 });
 }
+
+export function collectReceivedItems(rows) {
+    return [...rows].map((row) => ({
+        fish_size: row.querySelector('.received-size').value,
+        weight: Number(row.querySelector('.received-weight').value) || 0,
+        rate: Number(row.querySelector('.received-rate').value) || 0,
+    })).filter((item) => item.fish_size && item.weight > 0 && item.rate >= 0);
+}

@@ -548,3 +548,4 @@ table tbody tr:hover {
     .fish-size-fields { grid-template-columns: 1fr; }
     .fish-size-item { align-items: start; grid-template-columns: 1fr; }
 }
+.supply-explainer,.received-stock-section{background:var(--ice-blue-light,#f4f8fa);border:1px solid var(--border-light,#d8e8f2);border-radius:8px;margin:1rem 0;padding:1rem}.supply-explainer h4,.supply-explainer p,.received-stock-section .section-heading h4,.received-stock-section .section-heading p{margin:.1rem 0}.supply-explainer p,.received-stock-section .section-heading p{color:var(--text-muted,#64748b);font-size:.85rem}.stock-receipt-comparison{background:#fff9e8;border:1px solid #f3d276;border-radius:8px;display:grid;gap:.3rem;margin:1rem 0;padding:1rem}.stock-receipt-comparison strong{color:var(--text-dark)}.stock-receipt-comparison small{color:var(--text-muted);margin-top:.25rem}

@@ -50,7 +50,12 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 const errorData = await response.json();
                 console.error("Failed to close day:", errorData);
-                alert("Could not close the day. Please check the console for details.");
+                if (errorData.missing_sizes) {
+                    alert(`Record final physical stock for: ${errorData.missing_sizes.join(', ')}. You will now be taken to Inventory.`);
+                    window.location.assign('/inventory/');
+                    return;
+                }
+                alert(errorData.detail || "Could not close the day. Please check the console for details.");
             }
         } catch (error) {
             console.error("Network error while closing day:", error);

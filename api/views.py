@@ -15,14 +15,14 @@ from django.core.cache import cache
 from datetime import date
 from .models import ( User, Customer, Supplier, FishSize, 
                      Day, Sale, SaleItem, 
-                     SupplyInvoice, Spoilage, OutsideFrying,
+                     SupplyInvoice, ReceivedStock, StockReconciliation, Spoilage, OutsideFrying,
                      Expense, BalancePayment, LoginAttempt,
                      SystemSetting, UserSetting
                      )
 from .serializers import(
     UserSerializer , CustomerSerializer , SupplierSerializer ,
     FishSizeSerializer , SaleSerializer , 
-    SupplyInvoiceSerializer, SpoilageSerializer, DaySerializer ,
+    SupplyInvoiceSerializer, StockReconciliationSerializer, SpoilageSerializer, DaySerializer ,
     OutsideFryingItemSerializer ,  OutsideFryingBulkSerializer, 
     ExpenseSerializer,LoginAttemptSerializer,
     SystemSettingSerializer, UserSettingSerializer
@@ -400,7 +400,7 @@ class SupplierViewsSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return Supplier.objects.annotate(
             total_weight = Coalesce(
-            Sum("invoices__stock_items__weight_received",output_field=DecimalField(max_digits=12,decimal_places=2)) ,
+            Sum("invoices__received_items__weight_received", output_field=DecimalField(max_digits=12, decimal_places=2)),
                 Value(0) ,
                 output_field= DecimalField( decimal_places= 2 , max_digits= 12 ) 
             ) ,
@@ -521,8 +521,6 @@ class SaleViewSet(viewsets.ModelViewSet):
                raise ValidationError({'items': f'Fish size {fish_size_id} no longer exists.'})
            if requested['weight'] > fish_size.current_stock_kg:
                raise ValidationError({'items': f'Only {fish_size.current_stock_kg} kg of size {fish_size.name} is in stock.'})
-           if requested['quantity'] > fish_size.current_stock_qty:
-               raise ValidationError({'items': f'Only {fish_size.current_stock_qty} pieces of size {fish_size.name} are in stock.'})
 
        # Calculate the total server-side so a client cannot omit a frying fee.
        customer_name = validated_data.pop('customer_name', '').strip()
@@ -603,6 +601,24 @@ class SpoilageViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'head', 'options']
 
 
+class StockReconciliationViewSet(viewsets.ModelViewSet):
+    """Record a physical weighed count and reconcile stock by weight."""
+    queryset = StockReconciliation.objects.select_related('day', 'fish_size', 'recorded_by').all().order_by('-timestamp')
+    serializer_class = StockReconciliationSerializer
+    permission_classes = [Custom_permissions.CanRecordStockSupply]
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        fish_size = FishSize.objects.select_for_update().get(pk=serializer.validated_data['fish_size'].pk)
+        physical_weight = serializer.validated_data['physical_weight']
+        system_weight = fish_size.current_stock_kg
+        day, _ = Day.objects.get_or_create(date=timezone.localdate())
+        serializer.save(day=day, system_weight=system_weight, variance_weight=physical_weight - system_weight, recorded_by=self.request.user)
+        fish_size.current_stock_kg = physical_weight
+        fish_size.save(update_fields=['current_stock_kg'])
+
+
 class DayViewSet( viewsets.ModelViewSet ):
     queryset = Day.objects.all().order_by("-date")
     serializer_class = DaySerializer
@@ -642,7 +658,12 @@ class DayViewSet( viewsets.ModelViewSet ):
             'extra_fees': invoice.extra_fees, 'total_cost': invoice.total_invoice_cost,
             'amount_paid': invoice.amount_paid_to_supplier,
             'items': list(invoice.stock_items.select_related('fish_size').values('fish_size__name', 'quantity', 'weight_received', 'unit_buying_price', 'total_cost')),
-        } for invoice in day.supply_invoices.select_related('supplier', 'recorded_by').prefetch_related('stock_items__fish_size').order_by('timestamp')]
+            'received_items': list(invoice.received_items.select_related('fish_size').values('fish_size__name', 'weight_received', 'unit_cost', 'total_cost')),
+            'received_weight': sum((item.weight_received for item in invoice.received_items.all()), Decimal('0.00')),
+            'weight_loss': invoice.total_weight - sum((item.weight_received for item in invoice.received_items.all()), Decimal('0.00')),
+            'received_value': sum((item.total_cost for item in invoice.received_items.all()), Decimal('0.00')),
+            'stock_value_difference': invoice.invoice_amount - sum((item.total_cost for item in invoice.received_items.all()), Decimal('0.00')),
+        } for invoice in day.supply_invoices.select_related('supplier', 'recorded_by').prefetch_related('stock_items__fish_size', 'received_items__fish_size').order_by('timestamp')]
         expenses = [{
             'id': expense.id, 'item_name': expense.item_name, 'amount': expense.amount,
             'recorded_by': (expense.recorded_by.name or expense.recorded_by.username) if expense.recorded_by else 'Not recorded',
@@ -657,6 +678,11 @@ class DayViewSet( viewsets.ModelViewSet ):
             'remaining_balance': payment.remaining_balance, 'timestamp': payment.timestamp,
             'recorded_by': (payment.recorded_by.name or payment.recorded_by.username) if payment.recorded_by else 'Not recorded',
         } for payment in BalancePayment.objects.select_related('customer', 'recorded_by').filter(timestamp__date=day.date).order_by('timestamp')]
+        reconciliations = [{
+            'id': count.id, 'fish_size': count.fish_size.name, 'system_weight': count.system_weight,
+            'physical_weight': count.physical_weight, 'variance_weight': count.variance_weight,
+            'recorded_by': count.recorded_by.name or count.recorded_by.username, 'timestamp': count.timestamp,
+        } for count in day.stock_reconciliations.select_related('fish_size', 'recorded_by').order_by('timestamp')]
         expenses_total = sum((row['amount'] for row in expenses), Decimal('0.00'))
         supplies_total = sum((row['total_cost'] for row in invoices), Decimal('0.00'))
         spoilage_value = sum((row['value'] for row in spoilages), Decimal('0.00'))
@@ -664,7 +690,7 @@ class DayViewSet( viewsets.ModelViewSet ):
             'id': day.pk, 'date': day.date, 'opening_balance': day.opening_balance, 'closing_balance': day.closing_balance, 'is_closed': day.is_closed,
             'total_weight_sold': total_weight_sold,
             'sales': sales, 'outside_fryings': outside_fryings, 'invoices': invoices, 'expenses': expenses,
-            'spoilages': spoilages, 'balance_payments': payments,
+            'spoilages': spoilages, 'balance_payments': payments, 'stock_reconciliations': reconciliations,
             'analytics': {'fish_sales': fish_sales, 'frying_revenue': frying_revenue, 'supplies': supplies_total, 'expenses': expenses_total, 'spoilage_value': spoilage_value, 'net_profit_loss': fish_sales + frying_revenue - supplies_total - expenses_total - spoilage_value},
         })
 
@@ -678,6 +704,13 @@ class DayViewSet( viewsets.ModelViewSet ):
             return Response({"Error": "No day is open yet"}, status=status.HTTP_400_BAD_REQUEST)
         if current_day.is_closed:
             return Response({"Error":"This day is already closed"}, status= status.HTTP_400_BAD_REQUEST )
+        counted_size_ids = set(StockReconciliation.objects.filter(day=current_day).values_list('fish_size_id', flat=True))
+        missing_counts = list(FishSize.objects.exclude(pk__in=counted_size_ids).values_list('name', flat=True))
+        if missing_counts:
+            return Response(
+                {'detail': 'Record final physical stock weights before closing the day.', 'missing_sizes': missing_counts},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         
         total_sales = sum( sale.total_amount for sale in current_day.sales.all()  )
         total_supplies = sum( invoice.total_invoice_cost for invoice in current_day.supply_invoices.all())

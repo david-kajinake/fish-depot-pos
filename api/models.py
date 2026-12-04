@@ -97,7 +97,6 @@ class Day(models.Model):
         stringified_date= str(self.date)
         self.id = stringified_date
         super().save(*args, **kwargs)
-    
 
 class SupplyInvoice(models.Model):
     id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
@@ -120,7 +119,6 @@ class FishSize(models.Model):
     name = models.CharField(max_length=50) # e.g., "4"
     id = models.CharField(max_length=50, blank=True, primary_key=True)
     current_stock_kg = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
-    current_stock_qty = models.IntegerField(default=0)
     buying_price_per_kg = models.DecimalField(max_digits=10, decimal_places=2)
     retail_price_per_kg = models.DecimalField(max_digits=10, decimal_places=2)
     wholesale_price_per_kg = models.DecimalField(max_digits=10, decimal_places=2)
@@ -138,6 +136,7 @@ class FishSize(models.Model):
 
 
 class FishStock(models.Model):
+    """What the supplier claims was delivered on an invoice; never changes stock."""
     id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
     invoice = models.ForeignKey(SupplyInvoice, on_delete=models.CASCADE, related_name='stock_items')
     fish_size = models.ForeignKey(FishSize, on_delete=models.CASCADE)
@@ -147,29 +146,46 @@ class FishStock(models.Model):
     total_cost = models.DecimalField( max_digits= 10 , decimal_places= 2 , editable= False )
 
     def save( self , *args , **kwargs ):
-        is_new = self._state.adding
-        #Automatically calculate the cost this specific fish size
+        # A claim is an audit/financial document, not proof of stock received.
         self.total_cost = self.weight_received * self.unit_buying_price
-
-        #Save the FishStock item
         super().save( *args , **kwargs )
-
-        #if it is new, update both the FishSize ( crate ) and th the Invoice Total
-        if is_new:
-            #Update physical inventory
-            self.fish_size.current_stock_kg += self.weight_received
-            self.fish_size.current_stock_qty += self.quantity
-            self.fish_size.buying_price_per_kg = self.unit_buying_price
-            self.fish_size.save()
-
-            #Update the Master Invoice Total 
-            self.invoice.total_weight += self.weight_received 
-            self.invoice.invoice_amount += self.total_cost
-            self.invoice.total_invoice_cost = self.invoice.invoice_amount + self.invoice.extra_fees
-            self.invoice.save()
     
     def __str__( self ):
         return f"{self.weight_received}Kg of {self.fish_size.name}"
+
+
+class ReceivedStock(models.Model):
+    """Physical weight received and accepted for a supplier invoice.
+
+    This is the only inward record that increases available depot stock.
+    """
+    id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
+    invoice = models.ForeignKey(SupplyInvoice, on_delete=models.CASCADE, related_name='received_items')
+    fish_size = models.ForeignKey(FishSize, on_delete=models.PROTECT, related_name='received_stock_items')
+    weight_received = models.DecimalField(max_digits=10, decimal_places=2)
+    unit_cost = models.DecimalField(max_digits=10, decimal_places=2)
+    total_cost = models.DecimalField(max_digits=12, decimal_places=2, editable=False)
+    claimed_weight = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), editable=False)
+    weight_loss = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'), editable=False)
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='received_stock_recorded', null=True, blank=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        self.total_cost = self.weight_received * self.unit_cost
+        self.weight_loss = self.claimed_weight - self.weight_received
+        super().save(*args, **kwargs)
+
+
+class StockReconciliation(models.Model):
+    """A measured physical stock count and its variance from system weight."""
+    id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
+    day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='stock_reconciliations')
+    fish_size = models.ForeignKey(FishSize, on_delete=models.PROTECT, related_name='stock_reconciliations')
+    system_weight = models.DecimalField(max_digits=10, decimal_places=2)
+    physical_weight = models.DecimalField(max_digits=10, decimal_places=2)
+    variance_weight = models.DecimalField(max_digits=10, decimal_places=2)
+    recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='stock_reconciliations')
+    timestamp = models.DateTimeField(auto_now_add=True)
 
 
 class Spoilage(models.Model):
@@ -183,7 +199,6 @@ class Spoilage(models.Model):
     def save(self, *args, **kwargs):
         # Deduct only once: editing an existing audit record must not deduct stock again.
         if self._state.adding:
-            self.fish_size.current_stock_qty -= self.quantity
             self.fish_size.current_stock_kg -= self.weight
             self.fish_size.save()
         super().save(*args, **kwargs)
@@ -226,16 +241,11 @@ class SaleItem(models.Model):
     
     def save(self , *args , **kwargs):
         weight_sold = self.weight
-        quantity_sold = self.quantity
-        #Deduct weight & quantity sold from the current stock
+        # Quantity is a sales description only. Weight is the stock unit.
         if weight_sold > self.fish_size.current_stock_kg:
-            return f"You can not sell more weight than what is in the stock"
-
-        if quantity_sold > self.fish_size.current_stock_qty:
-            return f"You can not sell more fish than what is in the stock"
+            raise ValueError("You can not sell more weight than what is in stock")
         
         self.fish_size.current_stock_kg -= weight_sold
-        self.fish_size.current_stock_qty -= quantity_sold
         self.fish_size.save()
         super().save( *args , **kwargs )
         
