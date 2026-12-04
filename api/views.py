@@ -717,10 +717,11 @@ class DayViewSet( viewsets.ModelViewSet ):
 
         total_weight_sold= sum(sale.total_weight for sale in current_day.sales.all())
 
-        #Update the closing Balance ( opening + sale - supplies )
-        current_day.closing_balance = current_day.opening_balance + total_sales - total_supplies
+        #Update the closing Balance ( Weight left in the stock )
+        current_day.closing_balance= sum([fish.current_stock_kg for fish in FishSize.objects.all()])
         current_day.is_closed = True
-        current_day.save()
+        #Enforce the db to only touch closing_balance and is_closed fields, leave the opening_balance field
+        current_day.save(update_fields= ['closing_balance','is_closed'])
 
         # NOTE: Here is where Africa's Talking SMS logic will be added later!
         # send_sms(f"Day Closed. Total Sales: {total_sales}. Net Balance: {current_day.closing_balance}")
@@ -728,6 +729,7 @@ class DayViewSet( viewsets.ModelViewSet ):
         return Response(
             { 
                 "message": f"Day {current_day.date} Successfully closed",
+                "total_supplie": total_supplies,
                 "total_sales": total_sales , 
                 'total_weight_sold': total_weight_sold,
                 "closing_balance": current_day.closing_balance ,

@@ -96,6 +96,10 @@ class Day(models.Model):
     def save(self, *args, **kwargs):
         stringified_date= str(self.date)
         self.id = stringified_date
+
+        #Get the opening_balance on Day creation
+        #When manually calling save() method remember to use updated_fields parameter to avoid altering the opening_balance field. 
+        self.opening_balance= sum([fish.current_stock_kg for fish in FishSize.objects.all()])
         super().save(*args, **kwargs)
 
 class SupplyInvoice(models.Model):

@@ -23,8 +23,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 function render(day) {
     dayTitle.textContent = new Date(`${day.date}T12:00:00`).toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     dayState.textContent = day.is_closed ? 'Day closed' : 'Day currently open';
-    openingBalance.textContent = money.format(day.opening_balance);
-    closingBalance.textContent = money.format(day.closing_balance);
+    openingBalance.textContent = `${number.format(day.opening_balance)} Kg`;
+    closingBalance.textContent = `${number.format(day.closing_balance)} Kg`;
     totalWeightSold.textContent = `${number.format(day.total_weight_sold || 0)} kg`;
     fishSales.textContent = money.format(day.analytics.fish_sales);
     fryingRevenue.textContent = money.format(day.analytics.frying_revenue);
