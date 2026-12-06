@@ -485,12 +485,13 @@ class SaleViewSet(viewsets.ModelViewSet):
    """
     Creates a sale and its nested items from the submitted cart JSON.
    """
-   permission_classes = [Custom_permissions.canRecordSale]
+   
    queryset =Sale.objects.all().order_by("-timestamp")
    serializer_class = SaleSerializer
 
    @transaction.atomic
    def perform_create(self, serializer):
+       self.permission_classes = [Custom_permissions.canRecordSale]
        """Create a validated sale while protecting totals, stock, and debt balances."""
        validated_data = serializer.validated_data.copy()
        items_data = validated_data.pop('items')
@@ -581,6 +582,7 @@ class SupplyInvoiceViewSet( viewsets.ModelViewSet ):
     queryset = SupplyInvoice.objects.all().order_by("-timestamp")
     serializer_class = SupplyInvoiceSerializer
 
+
     @action(detail=False, methods=['post'], url_path='generate-stock-supply-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
     def generate_stock_supply_statement(self, request):
         """Queue the all-stock-supplies statement for email delivery."""
@@ -610,6 +612,7 @@ class StockReconciliationViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_create(self, serializer):
+        self.permission_classes=[Custom_permissions.canRecordSale]
         fish_size = FishSize.objects.select_for_update().get(pk=serializer.validated_data['fish_size'].pk)
         physical_weight = serializer.validated_data['physical_weight']
         system_weight = fish_size.current_stock_kg
@@ -739,6 +742,7 @@ class DayViewSet( viewsets.ModelViewSet ):
 
 class OutsideFryingViewSet( viewsets.ModelViewSet ):
     queryset = OutsideFrying.objects.all()
+    
 
     def get_serializer_class(self):
         
@@ -755,6 +759,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     permission_classes= [permissions.IsAuthenticated]
 
     def perform_create(self, serializer):
+        self.permission_classes=[Custom_permissions.CanRecordExpenses]
         """Automatically assign today's Day instance when creating an expense."""
         today, created = Day.objects.get_or_create(date = timezone.localdate())
         serializer.save(day=today, recorded_by=self.request.user)
