@@ -29,7 +29,11 @@ from .serializers import(
 )
 from . import permissions as Custom_permissions #Custom permissions
 from . import tasks
+from django_q.tasks import async_task
+from .utils.q2 import tasks_q2
 from celery.result import AsyncResult
+from core import task_handler_config
+from core.task_handler_config import run_background_task, ExecutorNotFoundError
 from django.db.models import Sum, Value, DecimalField, OuterRef, Exists, Subquery
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
@@ -43,7 +47,7 @@ from .models import BalancePayment
 from .serializers import BalancePaymentSerializer
 
 
-def queue_statement(task, request, **kwargs):
+def queue_statement(task, request, executor= None, **kwargs):
     """Validate a common statement request and return its Celery task response."""
     email = str(request.data.get('email', '')).strip()
     if not email:
@@ -52,13 +56,24 @@ def queue_statement(task, request, **kwargs):
     end_date = request.data.get('end_date') or None
     if bool(start_date) != bool(end_date):
         return None, Response({'date_range': 'Provide both start_date and end_date, or neither.'}, status=status.HTTP_400_BAD_REQUEST)
-    task_result = task.delay(
+
+    #Load the preffered executor
+    if executor is None:
+        executor= task_handler_config.PREFERRED_EXECUTOR
+
+
+    task_result = run_background_task(
+        task,
+        executor=executor,
         recipient_email=email,
         start_date=start_date,
         end_date=end_date,
         generated_by=str(request.user),
         **kwargs,
     )
+
+
+
     return task_result, None
 
 # Create your views here.
@@ -315,7 +330,7 @@ class CustomerViewSet( viewsets.ModelViewSet ):
 
     @action(detail=True, methods=['post'], url_path='send-statement', permission_classes = [Custom_permissions.CanGenerateStatements])
     def send_statement(self, request, pk=None):
-        """Email a concise customer statement after confirming the operator."""
+        """Email a debt balance statement associated with the customer after confirming the operator."""
         customer = self.get_object()
         email = str(request.data.get('email', '')).strip()
         password = request.data.get('password', '')
@@ -358,7 +373,8 @@ class CustomerViewSet( viewsets.ModelViewSet ):
         if not password or not request.user.check_password(password):
             return Response({'password': 'Your current password is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        task= tasks.generate_and_email_customer_statement.delay(
+        task= run_background_task(
+            "generate_and_email_customer_statement",
             customer_id= customer.id, 
             recipient_email= email,
             generated_by= str(request.user),
@@ -366,7 +382,7 @@ class CustomerViewSet( viewsets.ModelViewSet ):
         return Response(
             {
                 "detail": "Customer's Sales statement successfully sent",
-                "task_id": task.id,
+                "task_id": task,
              }, status= status.HTTP_202_ACCEPTED
             )
 
@@ -442,7 +458,7 @@ class SupplierViewsSet(viewsets.ModelViewSet):
     @action( detail= True, methods=['post'], url_path= 'send-single-supplier-statement', permission_classes= [Custom_permissions.CanGenerateStatements] )
     def send_single_supplier_statement(self, request, pk= None):
         """Sends a single particular supplier's statement"""
-        task_result, error = queue_statement(tasks.generate_and_email_supplier_statement, request, supplier_id=self.get_object().id)
+        task_result, error = queue_statement("generate_and_email_supplier_statement", request, supplier_id=self.get_object().id)
         if error:
             return error
         return Response({'detail': 'Supplier statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
@@ -451,7 +467,7 @@ class SupplierViewsSet(viewsets.ModelViewSet):
     @action( detail= False, methods= ['post'], url_path= 'send-all-suppliers-statement', permission_classes= [Custom_permissions.CanGenerateStatements] )
     def send_all_suppliers_statement(self, request, pk= None):
         """sends a statement for all stock supplies"""
-        task_result, error = queue_statement(tasks.generate_and_email_all_suppliers_statement, request)
+        task_result, error = queue_statement("generate_and_email_all_suppliers_statement", request)
         if error:
             return error
         return Response({'detail': 'All suppliers statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
@@ -570,7 +586,7 @@ class SaleViewSet(viewsets.ModelViewSet):
 
    @action(detail=False, methods=['post'], url_path='send-sales-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
    def send_sales_statement(self, request, pk=None):
-       task_result, error = queue_statement(tasks.generate_and_email_sales_statement, request)
+       task_result, error = queue_statement("generate_and_email_sales_statement", request)
        if error:
            return error
        return Response({'detail': 'Sales statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
@@ -586,7 +602,7 @@ class SupplyInvoiceViewSet( viewsets.ModelViewSet ):
     @action(detail=False, methods=['post'], url_path='generate-stock-supply-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
     def generate_stock_supply_statement(self, request):
         """Queue the all-stock-supplies statement for email delivery."""
-        task_result, error = queue_statement(tasks.generate_and_email_all_suppliers_statement, request)
+        task_result, error = queue_statement("generate_and_email_all_suppliers_statement", request)
         if error:
             return error
         return Response(
@@ -783,14 +799,14 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], url_path='send-single-expenses-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
     def send_single_expenses_statement(self, request, pk=None):
         expense = self.get_object()
-        task_result, error = queue_statement(tasks.generate_and_email_single_expense_statement, request, expense_name=expense.item_name)
+        task_result, error = queue_statement("generate_and_email_single_expense_statement", request, expense_name=expense.item_name)
         if error:
             return error
         return Response({'detail': 'Expense statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
 
     @action(detail=False, methods=['post'], url_path='send-all-expenses-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
     def send_all_expenses_statement(self, request, pk=None):
-        task_result, error = queue_statement(tasks.generate_and_email_all_expenses_statement, request)
+        task_result, error = queue_statement("generate_and_email_all_expenses_statement", request)
         if error:
             return error
         return Response({'detail': 'All expenses statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
@@ -916,12 +932,11 @@ class LoginAttemptViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        # 4. Email the system admin with the batch of 3 attempts
-        tasks.notify_multiple_invalid_login_attempts.delay(
-            contact_to_notify=admin_email,
-            client_ip=client_ip,
-            attempts=attempts_list
-        )
+        run_background_task("notify_multiple_invalid_login_attempts",
+                            contact_to_notify= admin_email,
+                            client_ip= client_ip,
+                            attempts= attempts_list
+                            )
 
         return Response(
             {'detail': 'Suspicious activity threshold reached. Admin notified with batch report.'},

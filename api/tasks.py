@@ -1,6 +1,8 @@
-"""Celery tasks for generating and emailing statement PDFs."""
+"""Background tasks for generating and emailing statement PDFs."""
 
 from celery import shared_task
+from django_q.tasks import async_task
+from core.task_handler_config import run_background_task
 from django.core.mail import EmailMessage
 
 from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoilage, StockReconciliation, SystemSetting
@@ -16,6 +18,9 @@ def _send_statement(email, subject, filename, pdf_stream):
     message.attach(filename, pdf_stream.read(), 'application/pdf')
     message.send(fail_silently=False)
     return f'Statement successfully emailed to {email}'
+
+#Decorate functions with @shared_task key for celery compatibility.
+#Django Q2 is completely fine with the decoration, it will simply ignore it and call the actual function
 
 @shared_task
 def notify_multiple_invalid_login_attempts(contact_to_notify, client_ip, attempts):
@@ -94,7 +99,8 @@ def send_automated_bill(sale_id):
 
 @shared_task
 def run_scheduled_automations():
-    """Celery Beat entry point; safe to run once per minute."""
+    """Beat entry point; safe to run once per minute."""
+
     setting = SystemSetting.load()
     now = timezone.localtime()
     today = now.date()
@@ -105,7 +111,8 @@ def run_scheduled_automations():
         setting.last_statement_dispatch_date = today
         setting.save(update_fields=['last_statement_dispatch_date'])
     if setting.auto_close_day and setting.auto_close_time and setting.auto_close_time.replace(second=0, microsecond=0) == current_time and setting.last_auto_close_date != today:
-        close_day_automatically.delay(str(today))
+        # close_day_automatically.delay(str(today))
+        run_background_task( close_day_automatically(str(today)) )
         setting.last_auto_close_date = today
         setting.save(update_fields=['last_auto_close_date'])
 
