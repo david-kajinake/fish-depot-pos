@@ -292,7 +292,8 @@ class OutsideFryingBulkSerializer( serializers.Serializer ):
 
             #get or create today's day record
             today, created = Day.objects.get_or_create(date=timezone.localdate())
-
+            if created:
+                today.close_previous_day()
             #Loop through the array and create individual database row for each item
             created_records = []
             for item_data in frying_items:
