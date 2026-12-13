@@ -29,7 +29,7 @@ from .serializers import(
 )
 from . import permissions as Custom_permissions #Custom permissions
 from . import tasks
-from django_q.tasks import async_task
+from django_q.tasks import async_task, fetch
 from .utils.q2 import tasks_q2
 from celery.result import AsyncResult
 from core import task_handler_config
@@ -83,20 +83,31 @@ class TaskStatusView(APIView):
     permission_classes= [permissions.IsAuthenticated,]
 
     def get(self, request, task_id):
-        result= AsyncResult(task_id)
+        executor= task_handler_config.PREFERRED_EXECUTOR
+        
+        if executor == 'celery': 
+            result= AsyncResult(task_id)
+            if result.status == 'PENDING':
+                response= {"state": result.state, "status": "Queued..."}
+            elif result.status == 'STARTED':
+                response= {"state": result.state, "status": "Generating PDF and sending email..."}
+            elif result.status == 'SUCCESS':
+                response= {"state": result.state, "result": result.result}
+            elif result.status == 'FAILURE':
+                response= {"state": result.state, "error": str(result.info)}
+            else:
+                response= {"state": result.state, "status": str(result.info)}
 
-        if result.status == 'PENDING':
-            response= {"state": result.state, "status": "Queued..."}
-        elif result.status == 'STARTED':
-            response= {"state": result.state, "status": "Generating PDF and sending email..."}
-        elif result.status == 'SUCCESS':
-            response= {"state": result.state, "result": result.result}
-        elif result.status == 'FAILURE':
-            response= {"state": result.state, "error": str(result.info)}
-        else:
-            response= {"state": result.state, "status": str(result.info)}
-
+        elif executor == 'django_q2':
+            result= fetch(task_id)
+            if result is None:
+                response= {"state": "Pending", "status": "Running..." }
+            elif result.success:
+                response= {"state": "Success", "result": result.result}
+            else:
+                response= {"state":"FAILED", "error": result.result}
         return Response( response, status= status.HTTP_200_OK )
+
 
 
 class AnalyticsView(APIView):
@@ -461,7 +472,7 @@ class SupplierViewsSet(viewsets.ModelViewSet):
         task_result, error = queue_statement("generate_and_email_supplier_statement", request, supplier_id=self.get_object().id)
         if error:
             return error
-        return Response({'detail': 'Supplier statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
+        return Response({'detail': 'Supplier statement queued.', 'task_id': task_result}, status=status.HTTP_202_ACCEPTED)
 
 
     @action( detail= False, methods= ['post'], url_path= 'send-all-suppliers-statement', permission_classes= [Custom_permissions.CanGenerateStatements] )
@@ -470,7 +481,7 @@ class SupplierViewsSet(viewsets.ModelViewSet):
         task_result, error = queue_statement("generate_and_email_all_suppliers_statement", request)
         if error:
             return error
-        return Response({'detail': 'All suppliers statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
+        return Response({'detail': 'All suppliers statement queued.', 'task_id': task_result}, status=status.HTTP_202_ACCEPTED)
 
 
 
@@ -554,7 +565,7 @@ class SaleViewSet(viewsets.ModelViewSet):
        if customer and amount_paid > calculated_total + Decimal(customer.debt_balance):
            raise ValidationError({'amount_paid_now': 'Amount cannot exceed the sale total plus the customer’s outstanding balance.'})
 
-       day, _ = Day.objects.get_or_create(date=timezone.localdate())
+       day, created = Day.objects.get_or_create(date=timezone.localdate())
        sale = Sale.objects.create(
            cashier=self.request.user,
            day=day,
@@ -589,7 +600,7 @@ class SaleViewSet(viewsets.ModelViewSet):
        task_result, error = queue_statement("generate_and_email_sales_statement", request)
        if error:
            return error
-       return Response({'detail': 'Sales statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
+       return Response({'detail': 'Sales statement queued.', 'task_id': task_result}, status=status.HTTP_202_ACCEPTED)
 
    
 
@@ -606,7 +617,7 @@ class SupplyInvoiceViewSet( viewsets.ModelViewSet ):
         if error:
             return error
         return Response(
-            {'detail': 'Stock supply statement queued.', 'task_id': task_result.id},
+            {'detail': 'Stock supply statement queued.', 'task_id': task_result},
             status=status.HTTP_202_ACCEPTED,
         )
 
@@ -802,14 +813,14 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         task_result, error = queue_statement("generate_and_email_single_expense_statement", request, expense_name=expense.item_name)
         if error:
             return error
-        return Response({'detail': 'Expense statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
+        return Response({'detail': 'Expense statement queued.', 'task_id': task_result}, status=status.HTTP_202_ACCEPTED)
 
     @action(detail=False, methods=['post'], url_path='send-all-expenses-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
     def send_all_expenses_statement(self, request, pk=None):
         task_result, error = queue_statement("generate_and_email_all_expenses_statement", request)
         if error:
             return error
-        return Response({'detail': 'All expenses statement queued.', 'task_id': task_result.id}, status=status.HTTP_202_ACCEPTED)
+        return Response({'detail': 'All expenses statement queued.', 'task_id': task_result}, status=status.HTTP_202_ACCEPTED)
 
 
 class SystemSettingView(APIView):

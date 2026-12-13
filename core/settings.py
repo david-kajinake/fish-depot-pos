@@ -163,7 +163,7 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-#Q2 CONFIGURATIONS
+#Django Q2 CONFIGURATIONS
 Q_CLUSTER= {
     "name": "fish_depot",
     "workers": 2,

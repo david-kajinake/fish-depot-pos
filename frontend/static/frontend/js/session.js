@@ -16,7 +16,7 @@ async function refreshAccessToken() {
     if (!response.ok) return null;
     const data = await response.json();
     localStorage.setItem(ACCESS_TOKEN_KEY, data.access);
-    console.log("Arefreshed token: ",data.access);
+    console.log("A refreshed token: ",data.access);
     return data.access;
 }
 

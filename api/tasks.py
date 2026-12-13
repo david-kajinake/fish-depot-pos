@@ -147,7 +147,18 @@ def generate_and_email_full_day_statement(self, day_value, recipient_email):
     sold_weight = sum((item.weight for item in SaleItem.objects.filter(sale__day=day)), Decimal('0.00'))
     opening_stock = closing_stock - supplied_weight + sold_weight + spoilage_weight
     outstanding_debt = sum((customer.debt_balance for customer in Customer.objects.all()), Decimal('0.00'))
-    lines = [f'Full-Day Statement — {day.date}', f'Total supply amount: KES {supplies:.2f}', f'Total supply weight: {supplied_weight:.2f} kg', f'Total expenses: KES {expenses:.2f}', f'Opening stock weight: {opening_stock:.2f} kg', f'Closing stock weight: {closing_stock:.2f} kg', f'Total sales: KES {sales:.2f}', f'Spoilages recorded: {spoilage_weight:.2f} kg', f'Outstanding customer debt: KES {outstanding_debt:.2f}', f'Net profit / loss: KES {sales - expenses - supplies - spoilage_cost:.2f}']
+    lines = [
+        f'Full-Day Statement — {day.date}', 
+        f'Total supply amount: KES {supplies:.2f}', 
+        f'Total supply weight: {supplied_weight:.2f} kg', 
+        f'Total expenses: KES {expenses:.2f}', 
+        f'Opening stock weight: {opening_stock:.2f} kg', 
+        f'Closing stock weight: {closing_stock:.2f} kg', 
+        f'Total sales: KES {sales:.2f}', 
+        f'Spoilages recorded: {spoilage_weight:.2f} kg', 
+        f'Outstanding customer debt: KES {outstanding_debt:.2f}', 
+        f'Net profit / loss: KES {sales - expenses - supplies - spoilage_cost:.2f}'
+        ]
     pdf = StatementGenerator(generated_by='System automation').generate_full_day_statement(day, lines)
     message = EmailMessage(subject=f'Fresh Victoria Fish - Full-Day Statement {day.date}', body='\n'.join(lines), to=[recipient_email])
     message.attach(f'full-day-statement-{day.date}.pdf', pdf.read(), 'application/pdf')

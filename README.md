@@ -24,7 +24,7 @@ The interface is crafted using a clean, modern color palette optimized for high-
 
 ## 🛠️ Tech Stack
 
-*   **Backend**: Python, Django, Django REST Framework (DRF), SimpleJWT, Celery, Redis.
+*   **Backend**: Python, Django, Django REST Framework (DRF), SimpleJWT, Django Q2, Celery, Redis.
 *   **Frontend**: Vanilla JavaScript (ES Modules), HTML5, CSS3, Chart.js.
 *   **Document Generation**: ReportLab (dynamic PDF statement compilation).
 *   **Database**: SQLite (Development) / PostgreSQL compatible.
