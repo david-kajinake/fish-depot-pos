@@ -566,6 +566,11 @@ class SaleViewSet(viewsets.ModelViewSet):
            raise ValidationError({'amount_paid_now': 'Amount cannot exceed the sale total plus the customer’s outstanding balance.'})
 
        day, created = Day.objects.get_or_create(date=timezone.localdate())
+       #Close the previous day
+       if created:
+           day.close_previous_day()
+
+       #Attach sale    
        sale = Sale.objects.create(
            cashier=self.request.user,
            day=day,
@@ -789,6 +794,8 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         self.permission_classes=[Custom_permissions.CanRecordExpenses]
         """Automatically assign today's Day instance when creating an expense."""
         today, created = Day.objects.get_or_create(date = timezone.localdate())
+        if created:
+            today.close_previous_day()
         serializer.save(day=today, recorded_by=self.request.user)
 
 

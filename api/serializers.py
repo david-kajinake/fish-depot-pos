@@ -190,13 +190,13 @@ class SupplyInvoiceSerializer( serializers.ModelSerializer ):
             received_items_data = validated_data.pop('received_items')
 
             #Handle the Day logic. frontend doesn't
-            today = timezone.now().date()
+            today = timezone.localdate()
             current_day , created = Day.objects.get_or_create(
                 date = today , 
                 defaults= {'is_closed': False}
             )
-
-
+            if created:
+                current_day.close_previous_day()
 
             #Create the master invoice , inject the current day
             recorded_by = self.context['request'].user if self.context['request'].user.is_authenticated else None

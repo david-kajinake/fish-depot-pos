@@ -102,6 +102,12 @@ class Day(models.Model):
         self.opening_balance= sum([fish.current_stock_kg for fish in FishSize.objects.all()])
         super().save(*args, **kwargs)
 
+    def close_previous_day(self):
+        """Close any day that comes before the current day and has is_closed set to True"""
+        previous_day= Day.objects.filter(
+            date__lt= self.date, is_closed= False
+        ).first().update(is_closed= True)
+
 class SupplyInvoice(models.Model):
     id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
     day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='supply_invoices')
