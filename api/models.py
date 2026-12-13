@@ -106,7 +106,7 @@ class Day(models.Model):
         """Close any day that comes before the current day and has is_closed set to True"""
         previous_day= Day.objects.filter(
             date__lt= self.date, is_closed= False
-        ).first().update(is_closed= True)
+        ).update(is_closed= True)
 
 class SupplyInvoice(models.Model):
     id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
