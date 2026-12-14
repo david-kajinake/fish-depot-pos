@@ -60,6 +60,136 @@ The interface is crafted using a clean, modern color palette optimized for high-
 
 ---
 
+## Prpject Structure
+
+ fish-depot-pos/
+    ├── README.md
+    ├── docker-compose.yml
+    ├── Dockerfile
+    ├── manage.py
+    ├── requirements.txt
+    ├── .dockerignore
+    ├── api/
+    │   ├── __init__.py
+    │   ├── admin.py
+    │   ├── apps.py
+    │   ├── authentication.py
+    │   ├── models.py
+    │   ├── permissions.py
+    │   ├── serializers.py
+    │   ├── tasks.py
+    │   ├── tests.py
+    │   ├── urls.py
+    │   ├── views.py
+    │   ├── migrations/
+    │   │   ├── 0013_spoilage.py
+    │   │   ├── 0014_systemsetting_automation_targets.py
+    │   │   ├── 0015_alter_fishsize_id.py
+    │   │   ├── 0016_user_can_modify_fish_size.py
+    │   │   ├── 0017_expense_recorded_by.py
+    │   │   ├── 0018_supplyinvoice_recorded_by_balancepayment_recorded_by.py
+    │   │   ├── 0019_alter_day_id.py
+    │   │   ├── 0020_sale_total_weight.py
+    │   │   ├── 0021_received_stock_and_reconciliation.py
+    │   │   ├── 0022_received_stock_weight_loss.py
+    │   │   ├── 0023_backfill_legacy_received_stock.py
+    │   │   └── 0024_remove_fishsize_current_stock_qty.py
+    │   └── utils/
+    │       ├── __init__.py
+    │       ├── generate_statement.py
+    │       ├── updates.py
+    │       └── q2/
+    │           └── tasks_q2.py
+    ├── core/
+    │   ├── __init__.py
+    │   ├── asgi.py
+    │   ├── celery.py
+    │   ├── middleware.py
+    │   ├── settings.py
+    │   ├── task_handler_config.py
+    │   ├── urls.py
+    │   └── wsgi.py
+    └── frontend/
+        ├── __init__.py
+        ├── admin.py
+        ├── apps.py
+        ├── context_processors.py
+        ├── models.py
+        ├── tests.py
+        ├── urls.py
+        ├── views.py
+        ├── static/
+        │   └── frontend/
+        │       ├── css/
+        │       │   ├── analytics.css
+        │       │   ├── base.css
+        │       │   ├── customer-details.css
+        │       │   ├── customers.css
+        │       │   ├── day-details.css
+        │       │   ├── expenses.css
+        │       │   ├── home.css
+        │       │   ├── inventory.css
+        │       │   ├── login.css
+        │       │   ├── sales-form.css
+        │       │   ├── sales.css
+        │       │   ├── settings.css
+        │       │   ├── supplier-details.css
+        │       │   ├── suppliers.css
+        │       │   ├── theme.css
+        │       │   └── user-details.css
+        │       └── js/
+        │           ├── analytics.js
+        │           ├── base.js
+        │           ├── customer-details.js
+        │           ├── customers.js
+        │           ├── day-details.js
+        │           ├── expense-details.js
+        │           ├── expenses.js
+        │           ├── home.js
+        │           ├── i18n.js
+        │           ├── inventory.js
+        │           ├── sales.js
+        │           ├── session.js
+        │           ├── settings.js
+        │           ├── supplier-details.js
+        │           ├── suppliers.js
+        │           ├── user-details.js
+        │           ├── user-settings.js
+        │           └── utils/
+        │               ├── inventory-utils.js
+        │               ├── salesUtils.js
+        │               ├── statementTasks.js
+        │               └── tasksUtils.js
+        └── templates/
+            ├── authentication/
+            │   └── login.html
+            └── frontend/
+                ├── analytics.html
+                ├── base.html
+                ├── customer-details.html
+                ├── customers.html
+                ├── day-details.html
+                ├── expense-details.html
+                ├── expenses.html
+                ├── home.html
+                ├── inventory.html
+                ├── sales.html
+                ├── settings.html
+                ├── supplier-details.html
+                ├── suppliers.html
+                ├── user-details.html
+                └── components/
+                    ├── balance_payment_form_component.html
+                    ├── customer_detail_balance_payment_form_component.html
+                    ├── customer_detail_message_form_component.html
+                    ├── customer_edit_form_component.html
+                    ├── customer_form_component.html
+                    ├── customer_message_form_component.html
+                    ├── customer_statement_form_component.html
+                    ├── expense_form_component.html
+                    └── sales_form_component.html
+
+
 ## 🚀 Getting Started & Installation
 
 ### Prerequisites
