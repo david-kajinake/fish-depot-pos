@@ -41,6 +41,8 @@ from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
 from django.core.mail import EmailMessage
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError as DjangoValidationError
 from .utils.generate_statement import StatementGenerator
 from .utils.updates import Update
 from .models import BalancePayment
@@ -116,14 +118,18 @@ class AnalyticsView(APIView):
 
     def get(self, request):
         daily = defaultdict(lambda: {
+            'total_sales': Decimal('0.00'),
             'fish_sales': Decimal('0.00'), 'frying_revenue': Decimal('0.00'),
             'expenses': Decimal('0.00'),
             'supplies': Decimal('0.00'), 'spoilage_weight': Decimal('0.00'),
             'spoilage_value': Decimal('0.00'),
         })
 
-        # Sale.total_amount includes frying fees. Keep fish revenue separate by
-        # calculating each fish line, then combine the two frying fee sources.
+        # Sale.total_amount is the authoritative customer-sale figure.  Keep the
+        # fish/frying figures as a useful presentation breakdown, but never use
+        # that breakdown to calculate profit and loss.
+        for sale in Sale.objects.select_related('day').only('total_amount', 'day__date'):
+            daily[sale.day.date]['total_sales'] += sale.total_amount
         for item in SaleItem.objects.select_related('sale__day').only(
             'weight', 'rate_charged', 'frying_fee_applied', 'sale__day__date'
         ):
@@ -131,7 +137,9 @@ class AnalyticsView(APIView):
             bucket['fish_sales'] += item.weight * item.rate_charged
             bucket['frying_revenue'] += item.frying_fee_applied
         for frying in OutsideFrying.objects.select_related('day').only('total_fee', 'day__date'):
-            daily[frying.day.date]['frying_revenue'] += frying.total_fee
+            bucket = daily[frying.day.date]
+            bucket['frying_revenue'] += frying.total_fee
+            bucket['total_sales'] += frying.total_fee
         for expense in Expense.objects.select_related('day').only('amount', 'day__date'):
             daily[expense.day.date]['expenses'] += expense.amount
         for invoice in SupplyInvoice.objects.select_related('day').only('total_invoice_cost', 'day__date'):
@@ -145,6 +153,7 @@ class AnalyticsView(APIView):
 
         def create_bucket():
             return {
+                'total_sales': Decimal('0.00'),
                 'fish_sales': Decimal('0.00'), 'frying_revenue': Decimal('0.00'),
                 'expenses': Decimal('0.00'),
                 'supplies': Decimal('0.00'), 'spoilage_weight': Decimal('0.00'),
@@ -160,9 +169,9 @@ class AnalyticsView(APIView):
             return [serialize(label, values) for label, values in sorted(periods.items())]
 
         def serialize(label, values):
-            net = (
-                values['fish_sales'] + values['frying_revenue']
-                - values['expenses'] - values['supplies'] - values['spoilage_value']
+            # Profit / loss = total sales - (expenses + spoilage value + supply invoices).
+            net = values['total_sales'] - (
+                values['expenses'] + values['spoilage_value'] + values['supplies']
             )
             return {
                 'label': str(label),
@@ -663,9 +672,11 @@ class DayViewSet( viewsets.ModelViewSet ):
         day = self.get_object()
         fish_sales = Decimal('0.00')
         frying_revenue = Decimal('0.00')
+        customer_sales_total = Decimal('0.00')
         total_weight_sold = Decimal('0.00')
         sales = []
         for sale in day.sales.select_related('customer', 'cashier').prefetch_related('items__fish_size').order_by('timestamp'):
+            customer_sales_total += sale.total_amount
             items = []
             for item in sale.items.all():
                 fish_amount = item.weight * item.rate_charged
@@ -684,8 +695,9 @@ class DayViewSet( viewsets.ModelViewSet ):
                 'total_amount': sale.total_amount, 'items': items,
             })
 
-        outside_fryings = list(day.outsidefrying_set.values('id', 'source', 'quantity', 'total_fee'))
+        outside_fryings = list(day.outside_fryings.values('id', 'source', 'quantity', 'total_fee'))
         frying_revenue += sum((entry['total_fee'] for entry in outside_fryings), Decimal('0.00'))
+        total_sales = customer_sales_total + sum((entry['total_fee'] for entry in outside_fryings), Decimal('0.00'))
         invoices = [{
             'id': invoice.id, 'supplier': invoice.supplier.name if invoice.supplier else 'Unknown supplier',
             'recorded_by': (invoice.recorded_by.name or invoice.recorded_by.username) if invoice.recorded_by else 'Not recorded',
@@ -726,8 +738,50 @@ class DayViewSet( viewsets.ModelViewSet ):
             'total_weight_sold': total_weight_sold,
             'sales': sales, 'outside_fryings': outside_fryings, 'invoices': invoices, 'expenses': expenses,
             'spoilages': spoilages, 'balance_payments': payments, 'stock_reconciliations': reconciliations,
-            'analytics': {'fish_sales': fish_sales, 'frying_revenue': frying_revenue, 'supplies': supplies_total, 'expenses': expenses_total, 'spoilage_value': spoilage_value, 'net_profit_loss': fish_sales + frying_revenue - supplies_total - expenses_total - spoilage_value},
+            'analytics': {
+                'total_sales': total_sales, 'fish_sales': fish_sales,
+                'frying_revenue': frying_revenue, 'supplies': supplies_total,
+                'expenses': expenses_total, 'spoilage_value': spoilage_value,
+                'net_profit_loss': total_sales - (expenses_total + spoilage_value + supplies_total),
+            },
         })
+
+    @action(
+        detail=True,
+        methods=['POST'],
+        url_path='send-full-day-statement',
+        permission_classes=[Custom_permissions.CanGenerateStatements],
+    )
+    def send_full_day_statement(self, request, pk=None):
+        """Queue a manually requested, attributable full-day statement."""
+        day = self.get_object()
+        recipient_email = str(request.data.get('email', '')).strip()
+        password = request.data.get('password', '')
+
+        if not recipient_email:
+            return Response({'email': 'Enter a destination email address.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_email(recipient_email)
+        except DjangoValidationError:
+            return Response({'email': 'Enter a valid destination email address.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not password or not request.user.check_password(password):
+            return Response({'password': 'Your current password is incorrect.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        generated_by = request.user.name or request.user.username
+        try:
+            task_id = run_background_task(
+                'generate_and_email_full_day_statement',
+                day_value=str(day.date),
+                recipient_email=recipient_email,
+                generated_by=generated_by,
+            )
+        except ExecutorNotFoundError as error:
+            return Response({'detail': str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        return Response(
+            {'detail': 'The full-day statement is being generated and will be emailed shortly.', 'task_id': task_id},
+            status=status.HTTP_202_ACCEPTED,
+        )
 
     @action(detail=False, methods=['POST'], url_path="close-day", permission_classes=[Custom_permissions.CanCallItADay,])
     def close_day(self, request):

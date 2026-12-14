@@ -82,7 +82,7 @@ class CustomerDebtFlowTests(TestCase):
         self.assertEqual(response.data[0]['outside_fryings'][0]['source'], 'Lake harvest')
         self.assertEqual(Decimal(response.data[0]['outside_fryings'][0]['total_fee']), Decimal('300.00'))
 
-    def test_analytics_separates_fish_sales_from_frying_revenue(self):
+    def test_analytics_uses_total_sales_for_profit_and_loss(self):
         day = Day.objects.create(date='2026-10-07')
         customer = Customer.objects.create(name='Amina')
         fish_size = FishSize.objects.create(
@@ -92,8 +92,8 @@ class CustomerDebtFlowTests(TestCase):
         )
         sale = Sale.objects.create(
             day=day, cashier=self.user, customer=customer,
-            # Deliberately different from the component values: analytics must
-            # not use this combined sale total.
+            # This is the customer sale total used by profit/loss, rather than
+            # reconstructing it from item fields.
             total_amount=Decimal('999.00'), amount_paid_now=Decimal('675.00'),
         )
         SaleItem.objects.create(
@@ -114,7 +114,30 @@ class CustomerDebtFlowTests(TestCase):
         totals = response.data['totals']
         self.assertEqual(Decimal(str(totals['fish_sales'])), Decimal('600.00'))
         self.assertEqual(Decimal(str(totals['frying_revenue'])), Decimal('375.00'))
-        self.assertEqual(Decimal(str(totals['net_profit_loss'])), Decimal('425.00'))
+        self.assertEqual(Decimal(str(totals['total_sales'])), Decimal('1299.00'))
+        self.assertEqual(Decimal(str(totals['net_profit_loss'])), Decimal('749.00'))
+
+    @patch('api.views.run_background_task', return_value='statement-task-id')
+    def test_day_statement_requires_password_and_identifies_requester(self, run_task):
+        day = Day.objects.create(date='2026-10-20')
+        denied = self.client.post(
+            f'/api/days/{day.pk}/send-full-day-statement/',
+            {'email': 'owner@example.com', 'password': 'wrong-password'},
+            format='json',
+        )
+        self.assertEqual(denied.status_code, 400)
+        run_task.assert_not_called()
+
+        accepted = self.client.post(
+            f'/api/days/{day.pk}/send-full-day-statement/',
+            {'email': 'owner@example.com', 'password': 'secret-pass'},
+            format='json',
+        )
+        self.assertEqual(accepted.status_code, 202)
+        run_task.assert_called_once_with(
+            'generate_and_email_full_day_statement',
+            day_value='2026-10-20', recipient_email='owner@example.com', generated_by='Cashier',
+        )
 
     def test_statement_generator_returns_a_pdf(self):
         statement = StatementGenerator().generate_balance_history(Customer.objects.create(name='Amina'))

@@ -263,7 +263,7 @@ class SaleItem(models.Model):
 
 
 class OutsideFrying(models.Model):
-    day = models.ForeignKey( Day , on_delete= models.CASCADE )
+    day = models.ForeignKey( Day , on_delete= models.CASCADE, related_name= 'outside_fryings' )
     source = models.CharField( max_length= 255 )# Where the fish came from
     quantity = models.IntegerField()
     total_fee = models.DecimalField( max_digits= 10 , decimal_places= 2 )

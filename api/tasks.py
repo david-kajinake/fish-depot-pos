@@ -5,7 +5,7 @@ from django_q.tasks import async_task
 from core.task_handler_config import run_background_task
 from django.core.mail import EmailMessage
 
-from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoilage, StockReconciliation, SystemSetting
+from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoilage, StockReconciliation, SystemSetting, OutsideFrying
 from django.utils import timezone
 from decimal import Decimal
 from api.utils.generate_statement import StatementGenerator
@@ -125,7 +125,9 @@ def close_day_automatically(day_value):
     counted_size_ids = set(StockReconciliation.objects.filter(day=day).values_list('fish_size_id', flat=True))
     if FishSize.objects.exclude(pk__in=counted_size_ids).exists():
         return 'Day remains open: final physical stock counts are required before closing.'
-    sales = sum((sale.total_amount for sale in day.sales.all()), Decimal('0.00'))
+    customer_sales = sum((sale.total_amount for sale in day.sales.all()), Decimal('0.00'))
+    outside_frying_sales = sum((entry.total_fee for entry in day.outsidefrying_set.all()), Decimal('0.00'))
+    sales = customer_sales + outside_frying_sales
     supplies = sum((invoice.total_invoice_cost for invoice in day.supply_invoices.all()), Decimal('0.00'))
     day.closing_balance = day.opening_balance + sales - supplies
     day.is_closed = True
@@ -134,9 +136,10 @@ def close_day_automatically(day_value):
 
 
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, retry_jitter=True, max_retries=3)
-def generate_and_email_full_day_statement(self, day_value, recipient_email):
+def generate_and_email_full_day_statement(self, day_value, recipient_email, generated_by=None):
     day = Day.objects.get(date=day_value)
     sales = sum((sale.total_amount for sale in day.sales.all()), Decimal('0.00'))
+    outside_frying_sales= sum( (outside_frying.total_fee for outside_frying in day.outside_fryings.all()), Decimal('0.00'))
     supplies = sum((invoice.total_invoice_cost for invoice in day.supply_invoices.all()), Decimal('0.00'))
     expenses = sum((expense.amount for expense in day.expenses.all()), Decimal('0.00'))
     spoilages = Spoilage.objects.filter(day_recorded=day.date).select_related('fish_size')
@@ -147,6 +150,8 @@ def generate_and_email_full_day_statement(self, day_value, recipient_email):
     sold_weight = sum((item.weight for item in SaleItem.objects.filter(sale__day=day)), Decimal('0.00'))
     opening_stock = closing_stock - supplied_weight + sold_weight + spoilage_weight
     outstanding_debt = sum((customer.debt_balance for customer in Customer.objects.all()), Decimal('0.00'))
+    profit_or_loss = sales - (expenses + supplies + spoilage_cost)
+    profit_or_loss_label = 'Net profit' if profit_or_loss >= 0 else 'Net loss'
     lines = [
         f'Full-Day Statement — {day.date}', 
         f'Total supply amount: KES {supplies:.2f}', 
@@ -155,11 +160,14 @@ def generate_and_email_full_day_statement(self, day_value, recipient_email):
         f'Opening stock weight: {opening_stock:.2f} kg', 
         f'Closing stock weight: {closing_stock:.2f} kg', 
         f'Total sales: KES {sales:.2f}', 
+        f'Outside-shop frying revenue: KES {outside_frying_sales:.2f}',
         f'Spoilages recorded: {spoilage_weight:.2f} kg', 
         f'Outstanding customer debt: KES {outstanding_debt:.2f}', 
-        f'Net profit / loss: KES {sales - expenses - supplies - spoilage_cost:.2f}'
+        f'{profit_or_loss_label}: KES {abs(profit_or_loss):.2f}'
         ]
-    pdf = StatementGenerator(generated_by='System automation').generate_full_day_statement(day, lines)
+    # Scheduled dispatches retain the system attribution.  Manual dispatches
+    # pass the authenticated user so the generated PDF is auditable.
+    pdf = StatementGenerator(generated_by=generated_by or 'System automation').generate_full_day_statement(day, lines)
     message = EmailMessage(subject=f'Fresh Victoria Fish - Full-Day Statement {day.date}', body='\n'.join(lines), to=[recipient_email])
     message.attach(f'full-day-statement-{day.date}.pdf', pdf.read(), 'application/pdf')
     message.send(fail_silently=False)

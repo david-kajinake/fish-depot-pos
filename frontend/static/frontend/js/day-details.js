@@ -62,8 +62,36 @@ function renderSaleVolume(sales) {
 function bindStatementPlaceholder() {
     openDayStatement.onclick = () => { dayStatementModal.hidden = false; dayStatementStatus.textContent = ''; };
     closeDayStatement.onclick = () => { dayStatementModal.hidden = true; };
-    dayStatementForm.addEventListener('submit', (event) => {
+    dayStatementForm.addEventListener('submit', async (event) => {
         event.preventDefault();
-        dayStatementStatus.textContent = event.currentTarget.password.value ? 'Password confirmed. Day statement generation is not available yet.' : 'Enter your password.';
+        const form = event.currentTarget;
+        const submitButton = form.querySelector('[type="submit"]');
+        const email = form.email.value.trim();
+        const password = form.password.value;
+        if (!email || !password) {
+            dayStatementStatus.textContent = 'Enter both the destination email and your password.';
+            return;
+        }
+
+        submitButton.disabled = true;
+        dayStatementStatus.textContent = 'Authenticating and queuing the statement…';
+        try {
+            const response = await apiFetch(`/api/days/${encodeURIComponent(dayId)}/send-full-day-statement/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password }),
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const error = payload.email || payload.password || payload.detail || 'Unable to send the statement.';
+                throw new Error(Array.isArray(error) ? error.join(' ') : error);
+            }
+            form.password.value = '';
+            dayStatementStatus.textContent = payload.detail || 'Statement queued for email delivery.';
+        } catch (error) {
+            dayStatementStatus.textContent = error.message;
+        } finally {
+            submitButton.disabled = false;
+        }
     });
 }
