@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.conf import settings
 import time
 from collections import defaultdict
 
@@ -7,8 +8,9 @@ from rest_framework import permissions, viewsets , status
 from rest_framework.response import Response
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, ValidationError
 from rest_framework.decorators import action #For custom routes
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.settings import api_settings as jwt_api_settings
 
 from django.db.models.functions import Coalesce
 from django.core.cache import cache
@@ -224,10 +226,34 @@ class UnifiedLoginView(TokenObtainPairView):
         # Clear any failed login streak from the cache for this client IP upon success
         client_ip = request.META.get('REMOTE_ADDR', 'unknown')
         cache.delete(f'invalid_login_attempts_list_{client_ip}')
-        return Response({
+        response = Response({
             **serializer.validated_data,
             'user': UserSerializer(user).data,
         })
+        set_browser_access_cookie(response, serializer.validated_data['access'])
+        return response
+
+
+def set_browser_access_cookie(response, access_token):
+    """Mirror the browser access JWT for protected HTML page navigation."""
+    response.set_cookie(
+        'fish_depot_access',
+        access_token,
+        max_age=int(jwt_api_settings.ACCESS_TOKEN_LIFETIME.total_seconds()),
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite='Lax',
+        path='/',
+    )
+
+
+class CookieTokenRefreshView(TokenRefreshView):
+    """Refresh the bearer token and the navigation cookie together."""
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == status.HTTP_200_OK and response.data.get('access'):
+            set_browser_access_cookie(response, response.data['access'])
+        return response
 
 
 
@@ -243,7 +269,9 @@ class JwtLogoutView(APIView):
             RefreshToken(refresh).blacklist()
         except Exception:
             return Response({'refresh': 'Invalid or expired refresh token.'}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        response.delete_cookie('fish_depot_access', path='/')
+        return response
 
 
 class CurrentUserView(APIView):

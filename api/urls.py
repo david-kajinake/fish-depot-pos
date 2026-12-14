@@ -6,7 +6,7 @@ from rest_framework_simplejwt.views import (
 )
 from django.contrib.auth.views import LogoutView
 from . views import (  
-              TaskStatusView, AnalyticsView, UnifiedLoginView, JwtLogoutView,
+              TaskStatusView, AnalyticsView, UnifiedLoginView, JwtLogoutView, CookieTokenRefreshView,
               CurrentUserView, SystemSettingView, 
               UserSettingView, UserProfileUpdateView, LoginAttemptViewSet
                      ) #API VIEWS
@@ -37,7 +37,7 @@ urlpatterns = [
     path('analytics/', AnalyticsView.as_view(), name='api_analytics'),
     # SimpleJWT Authentication Endpoints
     path('auth/login/', UnifiedLoginView.as_view(), name='token_obtain_pair'),
-    path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('auth/refresh/', CookieTokenRefreshView.as_view(), name='token_refresh'),
     path('auth/logout/', JwtLogoutView.as_view(), name='token_logout'),
     path('auth/me/', CurrentUserView.as_view(), name='current_user'),
     path('settings/system/', SystemSettingView.as_view(), name='system_settings'),

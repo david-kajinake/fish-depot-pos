@@ -2,7 +2,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core import mail
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -77,10 +77,10 @@ class CustomerDebtFlowTests(TestCase):
     def test_day_ledger_includes_outside_frying_entries(self):
         day = Day.objects.create(date='2026-10-06')
         OutsideFrying.objects.create(day=day, source='Lake harvest', quantity=4, total_fee=Decimal('300.00'))
-        response = self.client.get('/api/days/')
+        response = self.client.get(f'/api/days/{day.pk}/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data[0]['outside_fryings'][0]['source'], 'Lake harvest')
-        self.assertEqual(Decimal(response.data[0]['outside_fryings'][0]['total_fee']), Decimal('300.00'))
+        self.assertEqual(response.data['outside_fryings'][0]['source'], 'Lake harvest')
+        self.assertEqual(Decimal(response.data['outside_fryings'][0]['total_fee']), Decimal('300.00'))
 
     def test_analytics_uses_total_sales_for_profit_and_loss(self):
         day = Day.objects.create(date='2026-10-07')
@@ -168,6 +168,19 @@ class CustomerDebtFlowTests(TestCase):
         logout = client.post('/api/auth/logout/', {'refresh': response.data['refresh']}, format='json')
         self.assertEqual(logout.status_code, 204)
         self.assertFalse(APIClient().post('/api/auth/refresh/', {'refresh': response.data['refresh']}, format='json').status_code == 200)
+
+    def test_dashboard_middleware_requires_the_browser_access_cookie(self):
+        anonymous_response = Client().get('/')
+        self.assertEqual(anonymous_response.status_code, 302)
+        self.assertTrue(anonymous_response.url.startswith('/login/?next='))
+
+        browser = Client()
+        login_response = browser.post(
+            '/api/auth/login/', {'username': 'cashier', 'password': 'secret-pass'}, content_type='application/json'
+        )
+        self.assertEqual(login_response.status_code, 200)
+        self.assertIn('fish_depot_access', login_response.cookies)
+        self.assertEqual(browser.get('/').status_code, 200)
 
     @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
     def test_statement_requires_current_password_and_sends_after_confirmation(self):

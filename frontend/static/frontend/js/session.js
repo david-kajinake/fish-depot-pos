@@ -12,7 +12,7 @@ export function redirectToLogin() { clearSession(); if (window.location.pathname
 async function refreshAccessToken() {
     const refresh = localStorage.getItem(REFRESH_TOKEN_KEY);
     if (!refresh) return null;
-    const response = await fetch('/api/auth/refresh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh }), credentials: 'omit' });
+    const response = await fetch('/api/auth/refresh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh }), credentials: 'same-origin' });
     if (!response.ok) return null;
     const data = await response.json();
     localStorage.setItem(ACCESS_TOKEN_KEY, data.access);
@@ -44,7 +44,7 @@ export async function logout() {
     const refresh = localStorage.getItem(REFRESH_TOKEN_KEY);
     const access = getAccessToken();
     try {
-        if (refresh && access) await fetch('/api/auth/logout/', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` }, body: JSON.stringify({ refresh }) });
+        if (refresh && access) await fetch('/api/auth/logout/', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access}` }, body: JSON.stringify({ refresh }) });
     } finally {
         clearSession();
         window.location.assign(LOGIN_PATH);
@@ -66,7 +66,7 @@ async function submitLogin(event) {
     const password = form.password.value;    
 
     try {
-        const response = await fetch('/api/auth/login/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }), credentials: 'omit' });
+        const response = await fetch('/api/auth/login/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }), credentials: 'same-origin' });
         const data = await response.json();
 
 
