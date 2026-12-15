@@ -6,7 +6,7 @@ from celery import shared_task
 from django_q.tasks import async_task
 
 SUPPORTED_BACKGROUND_TASKS_EXECUTORS= ["celery", "django_q2"] 
-PREFERRED_EXECUTOR= 'django_q2' #Django Q2 is chosen over celery by default.If you want to choose celery you have to manually set executor='celery' when calling this fucntion (run_task) 
+PREFERRED_EXECUTOR= 'django_q2' #Django Q2 is chosen over celery by default.If you want to choose celery you have to manually set executor='celery' when calling the fucntion run_background_task() 
 
 
 class ExecutorNotFoundError(Exception):
