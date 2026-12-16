@@ -303,6 +303,10 @@ class OutsideFryingBulkSerializer( serializers.Serializer ):
             return {"items": created_records}
 
 class ExpenseSerializer(serializers.ModelSerializer):
+    # Expenses belong to a business Day rather than carrying their own timestamp.
+    # Expose the business date explicitly so clients can group and filter them.
+    date = serializers.DateField(source='day.date', read_only=True)
+
     class Meta:
         model= Expense
         fields = "__all__"

@@ -82,6 +82,15 @@ class CustomerDebtFlowTests(TestCase):
         self.assertEqual(response.data['outside_fryings'][0]['source'], 'Lake harvest')
         self.assertEqual(Decimal(response.data['outside_fryings'][0]['total_fee']), Decimal('300.00'))
 
+    def test_expense_api_includes_its_business_date(self):
+        day = Day.objects.create(date='2026-10-08')
+        Expense.objects.create(day=day, item_name='Ice', amount=Decimal('250.00'))
+
+        response = self.client.get('/api/expenses/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]['date'], '2026-10-08')
+
     def test_analytics_uses_total_sales_for_profit_and_loss(self):
         day = Day.objects.create(date='2026-10-07')
         customer = Customer.objects.create(name='Amina')

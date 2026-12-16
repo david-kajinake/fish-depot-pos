@@ -7,6 +7,23 @@ let itemChartInstance = null;
 const money = new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' });
 const esc = (val) => String(val ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+function expenseDate(expense) {
+    // Expenses are recorded against a business day. Do not fall back to the
+    // current date: doing so makes every historical expense appear in all tabs.
+    const value = expense.date || expense.day || expense.timestamp || expense.created_at;
+    if (!value) return null;
+    return /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? new Date(`${value}T00:00:00`)
+        : new Date(value);
+}
+
+function dateKey(expense) {
+    const value = expense.date || expense.day;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const date = expenseDate(expense);
+    return date && !Number.isNaN(date.valueOf()) ? date.toISOString().slice(0, 10) : null;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     bindUI();
     loadData();
@@ -63,20 +80,20 @@ function renderExpenseList() {
 
     // Group by Day
     const grouped = allExpenses.reduce((groups, exp) => {
-        const dateObj = new Date(exp.timestamp || exp.created_at || new Date());
-        const dayStr = dateObj.toLocaleDateString('en-KE', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' });
-        (groups[dayStr] ||= []).push(exp);
+        const key = dateKey(exp) || 'unknown';
+        (groups[key] ||= []).push(exp);
         return groups;
     }, {});
 
     let html = '';
-    for (const [dayStr, items] of Object.entries(grouped)) {
+    for (const [dayKey, items] of Object.entries(grouped).sort(([a], [b]) => b.localeCompare(a))) {
+        const date = dayKey === 'unknown' ? null : new Date(`${dayKey}T00:00:00`);
+        const dayStr = date ? date.toLocaleDateString('en-KE', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }) : 'Date unavailable';
         html += `<tr class="day-header"><td colspan="3">${esc(dayStr)}</td></tr>`;
         items.forEach(exp => {
-            const timeStr = new Date(exp.timestamp || exp.created_at || new Date()).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' });
             html += `
                 <tr class="expense-row" data-id="${esc(exp.id)}">
-                    <td>${timeStr}</td>
+                    <td>—</td>
                     <td><strong>${esc(exp.item_name)}</strong></td>
                     <td class="text-right">${money.format(Number(exp.amount))}</td>
                 </tr>
@@ -212,21 +229,24 @@ function renderItemChart(timeframe) {
     if (itemChartInstance) itemChartInstance.destroy();
 
     const now = new Date();
-    let cutoff = new Date(0); // All time default
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let cutoff = startOfToday;
 
     if (timeframe === 'today') {
-        cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        cutoff = startOfToday;
     } else if (timeframe === 'week') {
-        cutoff = new Date(now);
-        cutoff.setDate(now.getDate() - 7);
+        // Monday through today, rather than a rolling seven-day period.
+        cutoff = new Date(startOfToday);
+        cutoff.setDate(startOfToday.getDate() - ((startOfToday.getDay() + 6) % 7));
     } else if (timeframe === 'month') {
-        cutoff = new Date(now);
-        cutoff.setMonth(now.getMonth() - 1);
+        // Today plus the preceding 29 calendar days.
+        cutoff = new Date(startOfToday);
+        cutoff.setDate(startOfToday.getDate() - 29);
     }
 
     const filtered = allExpenses.filter(exp => {
-        const d = new Date(exp.timestamp || exp.created_at || new Date());
-        return d >= cutoff;
+        const date = expenseDate(exp);
+        return date && !Number.isNaN(date.valueOf()) && date >= cutoff && date <= now;
     });
 
     const itemMap = new Map();
