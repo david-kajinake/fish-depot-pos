@@ -1025,7 +1025,8 @@ class LoginAttemptViewSet(viewsets.ModelViewSet):
 
         # 3. Fetch admin email
         try:
-            admin_email = User.objects.get(username='admin').email
+            #admin_email = User.objects.get(username='admin').email
+            admin_email= settings.ADMIN_EMAIL 
         except User.DoesNotExist:
             return Response(
                 {'detail': 'Invalid logins recorded, but the admin account is not configured.'},
