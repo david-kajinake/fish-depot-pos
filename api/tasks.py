@@ -105,14 +105,19 @@ def run_scheduled_automations():
     now = timezone.localtime()
     today = now.date()
     current_time = now.time().replace(second=0, microsecond=0)
+    #Send a full-day statement
     if setting.statement_auto_send and setting.statement_method == 'email' and setting.statement_time and setting.statement_time.replace(second=0, microsecond=0) == current_time and setting.last_statement_dispatch_date != today:
         for email in (contact for contact in setting.statement_contacts if '@' in str(contact)):
-            generate_and_email_full_day_statement.delay(str(today), email)
+            #generate_and_email_full_day_statement.delay(str(today), email)
+            run_background_task("generate_and_email_full_day_statement", day_value= str(today), recipient_email= email)
         setting.last_statement_dispatch_date = today
         setting.save(update_fields=['last_statement_dispatch_date'])
+    #Call it a day
     if setting.auto_close_day and setting.auto_close_time and setting.auto_close_time.replace(second=0, microsecond=0) == current_time and setting.last_auto_close_date != today:
-        # close_day_automatically.delay(str(today))
-        run_background_task( close_day_automatically(str(today)) )
+        # The second positional argument of run_background_task is ``executor``.
+        # Queue the task by name and pass its input by keyword so a date can
+        # never be mistaken for an executor name.
+        run_background_task('close_day_automatically', day_value=str(today))
         setting.last_auto_close_date = today
         setting.save(update_fields=['last_auto_close_date'])
 
