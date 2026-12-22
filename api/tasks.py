@@ -2,6 +2,7 @@
 
 from celery import shared_task
 from django_q.tasks import async_task
+from django.db import transaction
 from core.task_handler_config import run_background_task
 from django.core.mail import EmailMessage
 
@@ -177,3 +178,26 @@ def generate_and_email_full_day_statement(self, day_value, recipient_email, gene
     message.attach(f'full-day-statement-{day.date}.pdf', pdf.read(), 'application/pdf')
     message.send(fail_silently=False)
     return f'Full-day statement emailed to {recipient_email}'
+
+
+@shared_task
+def merge_customer_operations(customer_id, customer_to_merge_id, merge_current_debt_balance=True):
+    customer = Customer.objects.get(pk=customer_id)
+    customer_to_merge = Customer.objects.get(pk=customer_to_merge_id)
+    source_name = customer_to_merge.name
+    with transaction.atomic():
+        # Move sales and balance payments without calling their save()
+        # overrides, which would recalculate totals and balances.
+        Sale.objects.filter(customer=customer_to_merge).update(customer=customer)
+        customer_to_merge.balance_payments.update(customer=customer)
+        # Merge the debt balance.
+        if merge_current_debt_balance:
+            customer.debt_balance += customer_to_merge.debt_balance
+            customer.save(update_fields=['debt_balance'])
+        # Delete the merged customer after the move.
+        customer_to_merge.delete()
+
+    return f'Customer operations successfully merged from {source_name} to {customer.name}'
+
+
+    

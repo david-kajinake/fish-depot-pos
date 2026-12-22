@@ -6,7 +6,8 @@ from django.test import Client, TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Customer, Day, Expense, FishSize, LoginAttempt, OutsideFrying, Sale, SaleItem, Spoilage, Supplier, SupplyInvoice, User
+from .models import BalancePayment, Customer, Day, Expense, FishSize, LoginAttempt, OutsideFrying, Sale, SaleItem, Spoilage, Supplier, SupplyInvoice, User
+from . import tasks
 from .tasks import notify_multiple_invalid_login_attempts
 from .utils.generate_statement import StatementGenerator
 
@@ -198,6 +199,47 @@ class CustomerDebtFlowTests(TestCase):
         self.assertEqual(rejected.status_code, 400)
         response = self.client.post(f'/api/customers/{customer.id}/send-statement/', {'email': 'a@example.com', 'password': 'secret-pass'}, format='json')
         self.assertEqual(response.status_code, 200)
+
+
+class CustomerMergeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='cashier', password='secret-pass', name='Cashier')
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+        self.day = Day.objects.create(date='2026-12-22')
+
+    @patch('api.views.run_background_task')
+    def test_merge_moves_operations_and_deletes_source_customer(self, run_task):
+        target = Customer.objects.create(name='Target', debt_balance=Decimal('100.00'))
+        source = Customer.objects.create(name='Source', debt_balance=Decimal('50.00'))
+        sale = Sale.objects.create(
+            day=self.day, cashier=self.user, customer=source,
+            total_amount=Decimal('200.00'), amount_paid_now=Decimal('150.00'),
+        )
+        payment = BalancePayment.objects.create(
+            customer=source, amount=Decimal('20.00'), recorded_by=self.user,
+        )
+        run_task.side_effect = lambda task_name, **kwargs: tasks.merge_customer_operations(**kwargs)
+
+        response = self.client.post(
+            f'/api/customers/{target.id}/merge/',
+            {'customer_to_merge': source.id}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 202)
+        run_task.assert_called_once_with(
+            'merge_customer_operations',
+            customer_id=target.id,
+            customer_to_merge_id=source.id,
+            merge_current_debt_balance=True,
+        )
+        target.refresh_from_db()
+        sale.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertFalse(Customer.objects.filter(pk=source.id).exists())
+        self.assertEqual(target.debt_balance, Decimal('150.00'))
+        self.assertEqual(sale.customer_id, target.id)
+        self.assertEqual(payment.customer_id, target.id)
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')

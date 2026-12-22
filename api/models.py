@@ -221,7 +221,7 @@ class Sale(models.Model):
     id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
     day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='sales')
     cashier = models.ForeignKey(User, on_delete=models.PROTECT, related_name="sales")
-    customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True)
+    customer = models.ForeignKey(Customer, on_delete=models.SET_NULL, null=True, related_name= 'sales')
     sale_type = models.CharField(max_length=10, choices=SALE_TYPES, default='INSTANT')
     total_weight= models.DecimalField(decimal_places= 2, max_digits= 10, blank= True)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)

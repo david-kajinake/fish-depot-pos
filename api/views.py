@@ -434,6 +434,33 @@ class CustomerViewSet( viewsets.ModelViewSet ):
              }, status= status.HTTP_202_ACCEPTED
             )
 
+    @action( detail= True, methods=['post'], url_path='merge', permission_classes=[permissions.IsAuthenticated,]  )
+    def merge_customer(self, request, pk= None):
+        """This function takes a customer and merges all of its associated operation inside another customer object
+        It combines two customers objects as one.
+        """
+        customer= self.get_object()
+        try:    
+            customer_to_merge= Customer.objects.get( id= request.data.get('customer_to_merge') )
+        except Customer.DoesNotExist:
+            return Response({'detail':'Error merging customer opearations. please try again'}, status= status.HTTP_404_NOT_FOUND )
+        
+        #Move all associated operations in the background
+        task= run_background_task(
+            'merge_customer_operations',
+            customer_id= customer.id,
+            customer_to_merge_id= customer_to_merge.id,
+            merge_current_debt_balance= True
+                            )
+        return Response(
+            {
+              'task_id': task,
+              'detail': f'Customer operations successfully moved from {customer_to_merge.name} to {customer.name}'
+            }, 
+            status= status.HTTP_202_ACCEPTED 
+            )
+        
+
         
 
 
