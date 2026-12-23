@@ -1,5 +1,5 @@
 from rest_framework.permissions import BasePermission
-from .models import User, SystemSetting
+from .models import User, SystemSetting, Sale
 """
 Admins and Super users can override these permissions. ( they are granted all permissions )
 """
@@ -74,4 +74,22 @@ class CanManageUsers(BasePermission):
         return bool(
             user and user.is_authenticated and
             (user.is_superuser or user.is_staff or user.role in (User.ADMIN, User.MANAGER))
+        )
+
+class IsTheSaleCashier(BasePermission):
+    message= "You must be the cashier who created this sale or the staff user."
+
+    def has_object_permission(self, request, view, obj):
+        user= request.user
+        if not (user and user.is_authenticated):
+            return False
+        
+        user_is_the_cashier= obj.cashier == user
+        user_is_admin_or_staff= (
+                                 user.is_superuser or 
+                                 user.is_staff or 
+                                 user.role in (User.ADMIN, User.MANAGER)
+                                 )
+        return bool(
+           user_is_the_cashier or user_is_admin_or_staff
         )

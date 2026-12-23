@@ -218,6 +218,7 @@ class Spoilage(models.Model):
 
 class Sale(models.Model):
     SALE_TYPES = [('INSTANT', 'Instant'), ('LATE', 'Late/Partial')]
+    SALE_STATUS= [('COMPLETED', 'Completed'), ('CANCELED','Canceled')]
     id = models.CharField(primary_key=True, default=generate_ulid, max_length=26, editable=False)
     day = models.ForeignKey(Day, on_delete=models.CASCADE, related_name='sales')
     cashier = models.ForeignKey(User, on_delete=models.PROTECT, related_name="sales")
@@ -225,6 +226,7 @@ class Sale(models.Model):
     sale_type = models.CharField(max_length=10, choices=SALE_TYPES, default='INSTANT')
     total_weight= models.DecimalField(decimal_places= 2, max_digits= 10, blank= True)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
+    status= models.CharField(max_length= 50, default= 'COMPLETED')
     amount_paid_now = models.DecimalField(max_digits=10, decimal_places=2)
     timestamp = models.DateTimeField(auto_now_add=True)
 

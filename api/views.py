@@ -671,6 +671,30 @@ class SaleViewSet(viewsets.ModelViewSet):
            return error
        return Response({'detail': 'Sales statement queued.', 'task_id': task_result}, status=status.HTTP_202_ACCEPTED)
 
+
+   @action( detail= True, methods=['post'], permission_classes=[Custom_permissions.IsTheSaleCashier], url_path='cancel' )
+   def cancel_sale(self, request, pk= None):
+       sale= self.get_object()
+       return_to_stock= request.data.get('return_to_stock')
+       if return_to_stock.strip().lower()== 'yes':
+           return_to_stock= True
+       task= run_background_task(
+           'cancel_sale',
+           sale_id= sale.id,
+           return_to_stock= return_to_stock
+           )
+       return Response(
+           {
+            'task_id': task,
+            'detail':'Sale cancellation request has been received'
+           },
+           status= status.HTTP_202_ACCEPTED,            
+          )
+
+       #Only return the fish back to the stock if it an be safely resold
+
+        
+
    
 
 

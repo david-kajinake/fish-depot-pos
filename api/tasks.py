@@ -201,3 +201,22 @@ def merge_customer_operations(customer_id, customer_to_merge_id, merge_current_d
 
 
     
+@shared_task
+def cancel_sale(sale_id, return_to_stock= True  ):
+    sale= Sale.objects.get(pk= sale_id)
+    sale_items= sale.items.all()
+
+    #Only return fish to stock if it can safely be resold
+    #If it cannot be resold, simply just cancel it
+    if return_to_stock== True:
+        for row in sale_items:
+            row.fish_size.current_stock_kg += row.weight
+            row.fish_size.save(update_fields=['current_stock_kg'])
+    sale.status= 'CANCELED'
+    sale.save(update_fields=['status'])
+    
+
+
+
+
+
