@@ -579,6 +579,7 @@ class SaleViewSet(viewsets.ModelViewSet):
    
    queryset =Sale.objects.all().order_by("-timestamp")
    serializer_class = SaleSerializer
+   permission_classes= [permissions.IsAuthenticated]
 
    def get_permissions(self):
        if self.action in ['create','update','partial_update','destroy']:
@@ -682,6 +683,7 @@ class SaleViewSet(viewsets.ModelViewSet):
 
    @action( detail= True, methods=['post'], permission_classes=[Custom_permissions.IsTheSaleCashier], url_path='cancel' )
    def cancel_sale(self, request, pk= None):
+       #Only return the fish back to the stock if it an be safely resold
        sale= self.get_object()
        return_to_stock= request.data.get('return_to_stock')
        if return_to_stock.strip().lower()== 'yes':
@@ -702,8 +704,30 @@ class SaleViewSet(viewsets.ModelViewSet):
            status= status.HTTP_202_ACCEPTED,            
           )
 
-       #Only return the fish back to the stock if it an be safely resold
+   @action(detail= True, methods=['post'], url_path='send-receipt')
+   def send_receipt(self, request, pk= None):
+       
+       sale= self.get_object()
+       alternative_contact= request.data.get('alternative_contact')
+       delivery_method= request.data.get('delivery_method')
+       if not delivery_method:
+           return Response({'Delivery_Method':'Please choose a delivery method. Either'})
+       elif delivery_method == 'email':
+           task= run_background_task(
+                               'generate_and_send_sale_receipt',
+                               sale_id= sale.id,
+                               alternative_contact= alternative_contact
+                               )
+       return Response({
+           'detail':'Sale receipt has been queued',
+           'task_id':task
+           }, status= status.HTTP_202_ACCEPTED)
+   
+        
+             
+       
 
+       
         
 
    

@@ -10,6 +10,7 @@ from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoila
 from django.utils import timezone
 from decimal import Decimal
 from api.utils.generate_statement import StatementGenerator
+from api.utils.receipt import ReceiptGenerator
 from api.utils.updates import Update
 
 
@@ -214,6 +215,31 @@ def cancel_sale(sale_id, return_to_stock= True  ):
             row.fish_size.save(update_fields=['current_stock_kg'])
     sale.status= 'CANCELED'
     sale.save(update_fields=['status'])
+
+
+@shared_task
+def generate_and_send_sale_receipt(sale_id, alternative_contact):
+    sale = Sale.objects.select_related('customer', 'cashier', 'day').prefetch_related('items__fish_size').get(pk=sale_id)
+
+    if not sale.customer.email:
+        if not alternative_contact:
+            return 'Receipt not applicable: the sale has no customer email. please at least provide an alternative email to receive the receipt'
+        else:
+            contact_to_send_to= alternative_contact
+    else:
+        contact_to_send_to= sale.customer.email
+
+    pdf = ReceiptGenerator().generate_sale_receipt(sale)
+    message = EmailMessage(
+        subject=f'Fresh Victoria Fish - Sale Receipt #{sale.id}',
+        body=f'Hello {sale.customer.name},\n\nPlease find your sale receipt attached.\n\nThank you for shopping at Fresh Victoria Fish.',
+        to=[contact_to_send_to],
+    )
+    message.attach(f'receipt-{sale.id}.pdf', pdf.read(), 'application/pdf')
+    message.send(fail_silently=False)
+    return f'Receipt emailed to {sale.customer.email}'
+
+
 
 
     
