@@ -1,5 +1,6 @@
 from rest_framework.permissions import BasePermission
-from .models import User, SystemSetting, Sale
+from .models import User, SystemSetting, Sale, Day
+from django.utils import timezone
 """
 Admins and Super users can override these permissions. ( they are granted all permissions )
 """
@@ -92,4 +93,26 @@ class IsTheSaleCashier(BasePermission):
                                  )
         return bool(
            user_is_the_cashier or user_is_admin_or_staff
+        )
+
+class CurrentDayIsNotClosed(BasePermission):
+    message="Today has been closed. no stock movement operation can be carried out. if it is an emergency operation, please contact the system admin"
+
+    def has_permission(self, request, view):
+        user= request.user
+        if not ( user and user.is_authenticated ):
+            return False
+        if user.is_superuser or user.is_staff or user.role in (User.ADMIN, User.MANAGER):
+            return True
+
+        today= Day.objects.filter( date= timezone.localdate()).first()
+        #if today exists, check whether it is not closed.
+        # if it does not exist it is counted as not closed, just grant the permission. 
+        if today is not None:
+            today_is_not_closed= today.is_closed == False
+        else:
+            return True
+        
+        return bool(
+            user and today_is_not_closed
         )

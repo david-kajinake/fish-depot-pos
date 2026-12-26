@@ -580,9 +580,17 @@ class SaleViewSet(viewsets.ModelViewSet):
    queryset =Sale.objects.all().order_by("-timestamp")
    serializer_class = SaleSerializer
 
+   def get_permissions(self):
+       if self.action in ['create','update','partial_update','destroy']:
+           return[
+               Custom_permissions.canRecordSale(),
+               Custom_permissions.CurrentDayIsNotClosed(),
+           ]
+       return [permissions.IsAuthenticated()]
+   
+
    @transaction.atomic
    def perform_create(self, serializer):
-       self.permission_classes = [Custom_permissions.canRecordSale]
        """Create a validated sale while protecting totals, stock, and debt balances."""
        validated_data = serializer.validated_data.copy()
        items_data = validated_data.pop('items')
@@ -678,6 +686,9 @@ class SaleViewSet(viewsets.ModelViewSet):
        return_to_stock= request.data.get('return_to_stock')
        if return_to_stock.strip().lower()== 'yes':
            return_to_stock= True
+       else:
+           return_to_stock = False
+
        task= run_background_task(
            'cancel_sale',
            sale_id= sale.id,
@@ -923,8 +934,17 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     serializer_class= ExpenseSerializer
     permission_classes= [permissions.IsAuthenticated]
 
+    def get_permissions(self):
+        if self.action in ['create','update','partial_update','destroy']:
+            return[
+                Custom_permissions.CanRecordExpenses(),
+                Custom_permissions.CurrentDayIsNotClosed(),
+            ]
+        return[
+            permissions.IsAuthenticated(),
+        ]
+
     def perform_create(self, serializer):
-        self.permission_classes=[Custom_permissions.CanRecordExpenses]
         """Automatically assign today's Day instance when creating an expense."""
         today, created = Day.objects.get_or_create(date = timezone.localdate())
         if created:

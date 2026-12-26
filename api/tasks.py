@@ -214,6 +214,8 @@ def cancel_sale(sale_id, return_to_stock= True  ):
             row.fish_size.save(update_fields=['current_stock_kg'])
     sale.status= 'CANCELED'
     sale.save(update_fields=['status'])
+
+
     
 
 
