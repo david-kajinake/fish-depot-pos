@@ -713,6 +713,13 @@ class SaleViewSet(viewsets.ModelViewSet):
        if not delivery_method:
            return Response({'Delivery_Method':'Please choose a delivery method. Either'})
        elif delivery_method == 'email':
+           if not sale.customer.email:
+               if not alternative_contact:
+                   return Response({
+                                 "detail":"Can't send receipt. The sale's customer has no email and no alternative email was provided"
+                                    }, status= status.HTTP_400_BAD_REQUEST
+                                    )
+            
            task= run_background_task(
                                'generate_and_send_sale_receipt',
                                sale_id= sale.id,
