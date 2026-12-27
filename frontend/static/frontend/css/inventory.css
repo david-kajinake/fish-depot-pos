@@ -520,6 +520,10 @@ table tbody tr:hover {
 
 /* Fish-size catalogue management */
 .fish-sizes-card .card-header p { color: var(--text-muted); font-size: .84rem; margin: .3rem 0 0; }
+
+.invoice-cost-summary { background: var(--ice, #eef7ff); border: 1px solid var(--line, #dbe7ef); border-radius: .6rem; display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; justify-content: flex-end; margin: .9rem 0; padding: .75rem 1rem; }
+.invoice-cost-summary span { color: var(--text-muted, #64748b); font-size: .85rem; }
+.invoice-cost-summary strong { color: var(--ocean-blue, #00509e); }
 .fish-sizes-layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(290px, .9fr) minmax(0, 1.4fr); padding: 1.25rem; }
 .fish-size-form { background: #f8fafc; border: 1px solid var(--border-light); border-radius: 10px; padding: 1rem; }
 .fish-size-form-heading, .fish-size-list-heading { align-items: center; display: flex; justify-content: space-between; gap: .75rem; }

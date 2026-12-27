@@ -4,6 +4,7 @@ import { apiFetch } from '../session.js';
 // Shared Cart State
 let stockCart = [];
 let outsideCart = [];
+let customers = [];
 
 /**
  * Initializes form tabs, input listeners, and cart actions.
@@ -328,6 +329,7 @@ async function submitOutsideFrying() {
    =================================================== */
 function resetStockInputs() {
     document.getElementById('stockFishSize').value = '';
+    document.querySelectorAll('.fish-size-choice').forEach((card) => card.classList.remove('is-selected'));
     document.getElementById('stockQty').value = 1;
     document.getElementById('stockWeight').value = '';
     document.getElementById('stockRate').value = '';
@@ -344,20 +346,40 @@ function resetOutsideInputs() {
 }
 
 async function loadFishSizeOptions() {
-    const selects = [document.getElementById('stockFishSize'), document.getElementById('outsideFishSize')].filter(Boolean);
-    if (!selects.length) return;
     try {
         const response = await apiFetch('/api/fish-sizes/');
         if (!response.ok) throw new Error('Could not load fish sizes.');
         const sizes = await response.json();
-        selects.forEach((select) => {
-            const label = select.id === 'outsideFishSize' ? 'Select Size (Optional)' : 'Select Size';
-            select.innerHTML = `<option value="">${label}</option>`;
-            sizes.forEach((size) => select.insertAdjacentHTML('beforeend', `<option value="${size.id}">Size ${size.name}</option>`));
-        });
+        renderFishSizeCards(sizes);
+        const outsideSelect = document.getElementById('outsideFishSize');
+        if (outsideSelect) {
+            outsideSelect.innerHTML = '<option value="">Select Size (Optional)</option>';
+            sizes.forEach((size) => outsideSelect.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(size.id)}">Size ${escapeHtml(size.name)}</option>`));
+        }
     } catch (error) {
         console.error('Fish sizes could not be loaded:', error);
     }
+}
+
+function renderFishSizeCards(sizes) {
+    const container = document.getElementById('stockFishSizeCards');
+    const input = document.getElementById('stockFishSize');
+    if (!container || !input) return;
+    if (!sizes.length) {
+        container.innerHTML = '<p class="fish-size-picker-empty">No fish sizes are available.</p>';
+        return;
+    }
+    container.innerHTML = sizes.map((size) => `
+        <button type="button" class="fish-size-choice" data-size-id="${escapeHtml(size.id)}" data-size-name="${escapeHtml(size.name)}">
+            <strong>Size ${escapeHtml(size.name)}</strong>
+            <span>${Number(size.current_stock_kg || 0).toFixed(2)} kg in stock</span>
+        </button>
+    `).join('');
+    container.querySelectorAll('.fish-size-choice').forEach((card) => card.addEventListener('click', () => {
+        container.querySelectorAll('.fish-size-choice').forEach((choice) => choice.classList.toggle('is-selected', choice === card));
+        input.value = card.dataset.sizeId;
+        input.dataset.sizeName = card.dataset.sizeName;
+    }));
 }
 
 async function loadCustomerOptions() {
@@ -366,10 +388,21 @@ async function loadCustomerOptions() {
     try {
         const response = await apiFetch('/api/customers/');
         if (!response.ok) throw new Error('Could not load customers.');
-        const customers = await response.json();
-        datalist.innerHTML = customers
-            .map((customer) => `<option value="${escapeHtml(customer.name)}"></option>`)
-            .join('');
+        customers = await response.json();
+        const refreshSuggestions = () => {
+            const query = document.getElementById('stockCustomer')?.value.trim().toLowerCase() || '';
+            const matches = customers.filter((customer) => !query || customer.name.toLowerCase().includes(query) || String(customer.phone || '').toLowerCase().includes(query));
+            datalist.innerHTML = matches.flatMap((customer) => {
+                const name = escapeHtml(customer.name);
+                const phone = String(customer.phone || '').trim();
+                return [
+                    `<option value="${name}" label="${escapeHtml(phone || 'Customer')}"></option>`,
+                    ...(phone ? [`<option value="${escapeHtml(phone)}" label="${name}"></option>`] : []),
+                ];
+            }).join('');
+        };
+        document.getElementById('stockCustomer')?.addEventListener('input', refreshSuggestions);
+        refreshSuggestions();
     } catch (error) {
         console.error('Customer suggestions could not be loaded:', error);
     }

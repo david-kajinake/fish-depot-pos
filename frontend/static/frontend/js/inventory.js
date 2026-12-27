@@ -23,6 +23,8 @@ window.calculateRow = function(inputElement) {
 // Calculate modal dynamic totals
 window.updateGrandTotals = function() {
     const totals = supplyTotals(document.querySelectorAll('#supplyRowContainer tr'));
+    const extraCharges = Number(document.getElementById('extraCharges')?.value) || 0;
+    const totalInvoiceCost = totals.amount + extraCharges;
 
     document.getElementById('totalQty').innerText = totals.quantity;
     document.getElementById('totalWeight').innerText = totals.weight.toFixed(2);
@@ -30,6 +32,9 @@ window.updateGrandTotals = function() {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
+    document.getElementById('fishInvoiceAmount').innerText = totals.amount.toFixed(2);
+    document.getElementById('extraChargesDisplay').innerText = extraCharges.toFixed(2);
+    document.getElementById('totalInvoiceCostDisplay').innerText = totalInvoiceCost.toFixed(2);
     window.updateStockReceiptComparison();
 };
 
@@ -170,6 +175,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Form Submission
     document.getElementById('supply-form').addEventListener('submit', handleInvoiceSubmission);
+    document.getElementById('extraCharges').addEventListener('input', window.updateGrandTotals);
 
     // Spoilage section
     document.getElementById('toggleSpoilageForm').onclick = () => document.getElementById('spoilageForm').classList.toggle('hidden');
@@ -480,8 +486,9 @@ document.addEventListener("DOMContentLoaded", () => {
                             <small class="stock-loss-note">Loss: ${parseFloat(supply.weight_loss || 0).toFixed(2)} KG</small>
                         </div>
                         <div>
-                            <span style="font-size: 0.8rem; color: var(--text-muted);">Supplier paid / measured value:</span>
-                            <strong style="color: var(--ocean-blue);">KES ${parseFloat(supply.amount_paid_to_supplier || supply.total_invoice_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2})} / KES ${parseFloat(supply.received_total_value || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</strong>
+                            <span style="font-size: 0.8rem; color: var(--text-muted);">Invoice / measured value:</span>
+                            <strong style="color: var(--ocean-blue);">KES ${parseFloat(supply.total_invoice_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2})} / KES ${parseFloat(supply.received_total_value || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</strong>
+                            <small class="stock-loss-note">Fish: KES ${parseFloat(supply.invoice_amount || 0).toLocaleString(undefined, {minimumFractionDigits: 2})} · Extra charges: KES ${parseFloat(supply.extra_fees || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</small>
                             <small class="stock-loss-note">Value difference: KES ${parseFloat(supply.stock_value_difference || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}</small>
                         </div>
                         <i class="fa-solid fa-chevron-down invoice-details-toggle"></i>
@@ -529,7 +536,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const invoiceData = {
             supplier: document.getElementById("supplierSelect").value,
-            amount_paid_to_supplier: 0,
+            extra_fees: Number(document.getElementById('extraCharges').value) || 0,
             stock_items: []
         };
 
@@ -538,6 +545,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!invoiceData.supplier) {
             alert('Select a supplier before recording this delivery.');
+            return;
+        }
+        if (invoiceData.extra_fees < 0) {
+            alert('Extra charges cannot be negative.');
             return;
         }
 

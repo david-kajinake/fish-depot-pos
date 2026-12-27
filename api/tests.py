@@ -18,6 +18,7 @@ class CustomerDebtFlowTests(TestCase):
             username='cashier', password='secret-pass', name='Cashier',
             can_generate_statements=True,
             can_record_customer_balance_debt_payment=True,
+            can_record_stock_supply=True,
         )
         self.client = APIClient()
         self.client.force_authenticate(self.user)
@@ -33,6 +34,39 @@ class CustomerDebtFlowTests(TestCase):
         }, format='json')
         self.assertEqual(response.status_code, 201)
         self.assertEqual(Customer.objects.get(name='Amina').debt_balance, Decimal('600.00'))
+
+    def test_sale_resolves_customer_by_phone_entered_in_name_field(self):
+        customer = Customer.objects.create(name='Amina', phone='+254782908466')
+        FishSize.objects.create(name='Phone lookup fish', current_stock_kg=Decimal('20'),
+                                buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
+                                wholesale_price_per_kg=Decimal('180'))
+
+        response = self.client.post('/api/sales/', {
+            'customer_name': '+254782908466', 'total_amount': '1000.00', 'amount_paid_now': '200.00',
+            'items': [{'fish_size': 'Phone lookup fish', 'weight': '5.00', 'quantity': 5, 'rate_charged': '200.00',
+                       'is_fried': False, 'frying_fee_applied': '0.00'}]
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['customer'], customer.pk)
+        self.assertEqual(Customer.objects.count(), 1)
+
+    def test_supply_invoice_adds_extra_charges_to_the_invoice_total(self):
+        supplier = Supplier.objects.create(name='Lake Supplier')
+        size = FishSize.objects.create(name='Supply size', current_stock_kg=Decimal('0'),
+                                       buying_price_per_kg=Decimal('100'), retail_price_per_kg=Decimal('200'),
+                                       wholesale_price_per_kg=Decimal('180'))
+        response = self.client.post('/api/supply-invoices/', {
+            'supplier': supplier.pk,
+            'extra_fees': '125.00',
+            'stock_items': [{'fish_size': size.pk, 'quantity': 4, 'weight': '4.00', 'rate': '100.00'}],
+            'received_items': [{'fish_size': size.pk, 'weight': '4.00', 'rate': '100.00'}],
+        }, format='json')
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Decimal(response.data['invoice_amount']), Decimal('400.00'))
+        self.assertEqual(Decimal(response.data['extra_fees']), Decimal('125.00'))
+        self.assertEqual(Decimal(response.data['total_invoice_cost']), Decimal('525.00'))
 
     def test_overpayment_settles_existing_debt_after_the_current_sale(self):
         customer = Customer.objects.create(name='Amina', debt_balance=Decimal('1200.00'))

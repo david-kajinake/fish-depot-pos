@@ -17,28 +17,27 @@
         <!-- Customer Selection / Input -->
         <div class="form-group margin-bottom-lg">
             <label for="stockCustomer">Customer (Optional)</label>
-            <input type="text" id="stockCustomer" class="form-control" list="saleCustomerOptions" autocomplete="off" placeholder="Start typing a customer name">
+            <input type="text" id="stockCustomer" class="form-control" list="saleCustomerOptions" autocomplete="off" placeholder="Start typing a customer name or phone number">
             <datalist id="saleCustomerOptions"></datalist>
         </div>
 
         <div class="section-title">Add Stock Item to Cart</div>
+
+        <section class="fish-size-picker" aria-labelledby="fishSizePickerTitle">
+            <div class="fish-size-picker-heading">
+                <strong id="fishSizePickerTitle">Choose fish size</strong>
+                <span>Tap a size to select it</span>
+            </div>
+            <div id="stockFishSizeCards" class="fish-size-card-grid" aria-live="polite">
+                <p class="fish-size-picker-empty">Loading available fish sizes…</p>
+            </div>
+        </section>
         
         <!-- Input Row 1: Size, Qty, Weight, Rate -->
         <div class="form-grid-4">
             <div class="form-group">
                 <label for="stockFishSize">Fish Size *</label>
-                <select id="stockFishSize" class="form-control">
-                    <option value="">Select Size</option>
-                    <option value="1">1</option>
-                    <option value="1">2</option>
-                    <option value="3">3</option>
-                    <option value="5">5</option>
-                    <option value="6">6</option>
-                    <option value="7">7</option>
-                    <option value="8">8</option>
-                    <option value="9">9</option>
-                    <option value="10">10</option>
-                </select>
+                <input id="stockFishSize" class="form-control" type="text" placeholder="Tap a fish size above" disabled>
             </div>
             <div class="form-group">
                 <label for="stockQty">Qty (Pieces) *</label>

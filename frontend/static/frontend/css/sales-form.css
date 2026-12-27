@@ -48,6 +48,17 @@
     margin-bottom: 12px;
 }
 
+.fish-size-picker { margin: 0 0 1rem; }
+.fish-size-picker-heading { align-items: baseline; display: flex; gap: .65rem; justify-content: space-between; margin-bottom: .65rem; }
+.fish-size-picker-heading strong { color: var(--ocean-blue, #00509E); font-size: .9rem; }
+.fish-size-picker-heading span, .fish-size-picker-empty { color: #6b7280; font-size: .78rem; margin: 0; }
+.fish-size-card-grid { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); }
+.fish-size-choice { background: #fff; border: 1px solid #dbe4ee; border-radius: .7rem; color: #1f2937; cursor: pointer; min-height: 74px; padding: .75rem; text-align: left; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.fish-size-choice:hover { border-color: var(--ocean-blue, #00509E); transform: translateY(-1px); }
+.fish-size-choice strong { display: block; font-size: 1.05rem; }
+.fish-size-choice span { color: #64748b; display: block; font-size: .78rem; margin-top: .3rem; }
+.fish-size-choice.is-selected { background: #eef8ff; border-color: var(--ocean-blue, #00509E); box-shadow: 0 0 0 3px rgba(0, 80, 158, .17), 0 5px 14px rgba(0, 80, 158, .16); }
+
 .form-group { display: flex; flex-direction: column; gap: 6px; }
 .form-group label { font-size: 13px; font-weight: 600; color: #4b5563; }
 

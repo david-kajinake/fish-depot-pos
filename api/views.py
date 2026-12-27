@@ -36,7 +36,7 @@ from .utils.q2 import tasks_q2
 from celery.result import AsyncResult
 from core import task_handler_config
 from core.task_handler_config import run_background_task, ExecutorNotFoundError
-from django.db.models import Sum, Value, DecimalField, OuterRef, Exists, Subquery
+from django.db.models import Sum, Value, DecimalField, OuterRef, Exists, Subquery, Q
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.utils import timezone
@@ -626,7 +626,9 @@ class SaleViewSet(viewsets.ModelViewSet):
        # Calculate the total server-side so a client cannot omit a frying fee.
        customer_name = validated_data.pop('customer_name', '').strip()
        if customer_name and not validated_data.get('customer'):
-           customer = Customer.objects.filter(name__iexact=customer_name).first()
+           customer = Customer.objects.filter(
+               Q(name__iexact=customer_name) | Q(phone__iexact=customer_name)
+           ).first()
            if customer is None:
                customer = Customer.objects.create(name=customer_name)
            validated_data['customer'] = customer
@@ -743,6 +745,11 @@ class SaleViewSet(viewsets.ModelViewSet):
 class SupplyInvoiceViewSet( viewsets.ModelViewSet ):
     queryset = SupplyInvoice.objects.all().order_by("-timestamp")
     serializer_class = SupplyInvoiceSerializer
+
+    def get_permissions(self):
+        if self.request.method in permissions.SAFE_METHODS:
+            return [permissions.IsAuthenticated()]
+        return [Custom_permissions.CanRecordStockSupply()]
 
 
     @action(detail=False, methods=['post'], url_path='generate-stock-supply-statement', permission_classes=[Custom_permissions.CanGenerateStatements])
