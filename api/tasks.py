@@ -6,7 +6,7 @@ from django.db import transaction
 from core.task_handler_config import run_background_task
 from django.core.mail import EmailMessage
 
-from api.models import Customer, Supplier, Sale, SaleItem, Day, FishSize, Spoilage, StockReconciliation, SystemSetting, OutsideFrying
+from api.models import Customer, Supplier, SupplyInvoice, Sale, SaleItem, Day, FishSize, Spoilage, StockReconciliation, SystemSetting, OutsideFrying
 from django.utils import timezone
 from decimal import Decimal
 from api.utils.generate_statement import StatementGenerator
@@ -215,6 +215,18 @@ def cancel_sale(sale_id, return_to_stock= True  ):
             row.fish_size.save(update_fields=['current_stock_kg'])
     sale.status= 'CANCELED'
     sale.save(update_fields=['status'])
+
+
+@shared_task
+def cancel_stock_supply(invoice_id, delete_from_stock= True):
+    invoice= SupplyInvoice.objects.filter(pk= invoice_id)
+    if invoice is None:
+        return "Can't cancel the stock..Invoice is not found."
+    if delete_from_stock:
+        invoice_items= invoice.stock_items.all()
+        for size_item in invoice_items:
+            size_item.fish_size.current_stock_kg -= size_item.weight_received
+    invoice.status= 'CANCELED'
 
 
 @shared_task

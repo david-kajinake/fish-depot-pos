@@ -118,6 +118,8 @@ class SupplyInvoice(models.Model):
     extra_fees= models.DecimalField(max_digits= 12, decimal_places=2, default=0.00)# Could be packaging / delivery
     total_invoice_cost= models.DecimalField(max_digits= 12, decimal_places= 2, default= 0.00)# invoice_amount + extra_fees
     amount_paid_to_supplier = models.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    INVOICE_STATUS_CHOICE= [('COMPLETED','Completed'),('CANCELED','Canceled')]
+    status= models.CharField(max_length= 255, choices= INVOICE_STATUS_CHOICE, default= 'COMPLETED')
     recorded_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='supply_invoices_recorded', null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
@@ -226,7 +228,8 @@ class Sale(models.Model):
     sale_type = models.CharField(max_length=10, choices=SALE_TYPES, default='INSTANT')
     total_weight= models.DecimalField(decimal_places= 2, max_digits= 10, blank= True)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    status= models.CharField(max_length= 50, default= 'COMPLETED')
+    SALE_STATUS_CHOICE=[('COMPLETED','Completed'),('CANCELED','Canceled')]
+    status= models.CharField(max_length= 50, choices= SALE_STATUS_CHOICE, default= 'COMPLETED')
     amount_paid_now = models.DecimalField(max_digits=10, decimal_places=2)
     timestamp = models.DateTimeField(auto_now_add=True)
 

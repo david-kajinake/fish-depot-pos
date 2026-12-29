@@ -121,9 +121,11 @@ class AnalyticsView(APIView):
     def get(self, request):
         daily = defaultdict(lambda: {
             'total_sales': Decimal('0.00'),
-            'fish_sales': Decimal('0.00'), 'frying_revenue': Decimal('0.00'),
+            'fish_sales': Decimal('0.00'), 
+            'frying_revenue': Decimal('0.00'),
             'expenses': Decimal('0.00'),
-            'supplies': Decimal('0.00'), 'spoilage_weight': Decimal('0.00'),
+            'supplies': Decimal('0.00'), 
+            'spoilage_weight': Decimal('0.00'),
             'spoilage_value': Decimal('0.00'),
         })
 
@@ -762,6 +764,40 @@ class SupplyInvoiceViewSet( viewsets.ModelViewSet ):
             {'detail': 'Stock supply statement queued.', 'task_id': task_result},
             status=status.HTTP_202_ACCEPTED,
         )
+
+    @action( methods=['post'], detail= True, url_path='cancel', permission_classes= [permissions.IsAuthenticated])
+    def cancel_stock_supply(self, request, pk= None):
+        invoice= self.get_object()
+        remove_from_stock= request.data.get('delete_from_stock')
+        if not remove_from_stock:
+            return Response(
+                {'details':'Please choose whether to delete the invoice items from the stock or  not'},
+                status= status.HTTP_400_BAD_REQUEST
+                            )
+        if remove_from_stock.strip().lower() == 'yes':
+            delete_from_stock= True
+        elif remove_from_stock.strip().lower() == 'no':
+            delete_from_stock= False
+        else:
+            return Response(
+                {'details':"The decision value of whether the invoice / stock items should be removed from the stock must be either 'yes' or 'no' "},
+                status= status.HTTP_400_BAD_REQUEST
+                            )
+        if invoice.status == 'CANCELED':
+            return Response(
+                {'details':'The invoice is already canceled'},
+                status= status.HTTP_304_NOT_MODIFIED
+                            )
+        
+        task_id= run_background_task(
+                   'cancel_stock_supply',
+                   invoce_id= invoice.id,
+                   delete_from_stock= delete_from_stock
+             )
+        return Response({
+            'details':'Sale cancelation has been queued',
+            'task_id': task_id
+        }, status= status.HTTP_202_ACCEPTED)
 
 
 class SpoilageViewSet(viewsets.ModelViewSet):
