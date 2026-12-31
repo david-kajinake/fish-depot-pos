@@ -735,14 +735,7 @@ class SaleViewSet(viewsets.ModelViewSet):
            }, status= status.HTTP_202_ACCEPTED)
    
         
-             
-       
-
-       
-        
-
-   
-
+            
 
 class SupplyInvoiceViewSet( viewsets.ModelViewSet ):
     queryset = SupplyInvoice.objects.all().order_by("-timestamp")

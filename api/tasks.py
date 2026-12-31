@@ -226,6 +226,7 @@ def cancel_stock_supply(invoice_id, delete_from_stock= True):
         invoice_items= invoice.stock_items.all()
         for size_item in invoice_items:
             size_item.fish_size.current_stock_kg -= size_item.weight_received
+            size_item.fish_size.save(update_fields=['current_stock_kg'])
     invoice.status= 'CANCELED'
 
 
