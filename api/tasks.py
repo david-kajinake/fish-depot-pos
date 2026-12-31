@@ -219,7 +219,7 @@ def cancel_sale(sale_id, return_to_stock= True  ):
 
 @shared_task
 def cancel_stock_supply(invoice_id, delete_from_stock= True):
-    invoice= SupplyInvoice.objects.filter(pk= invoice_id)
+    invoice= SupplyInvoice.objects.filter(pk= invoice_id).first()
     if invoice is None:
         return "Can't cancel the stock..Invoice is not found."
     if delete_from_stock:
@@ -228,6 +228,7 @@ def cancel_stock_supply(invoice_id, delete_from_stock= True):
             size_item.fish_size.current_stock_kg -= size_item.weight_received
             size_item.fish_size.save(update_fields=['current_stock_kg'])
     invoice.status= 'CANCELED'
+    invoice.save(update_fields=['status'])
 
 
 @shared_task
