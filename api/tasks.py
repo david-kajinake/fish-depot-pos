@@ -201,6 +201,20 @@ def merge_customer_operations(customer_id, customer_to_merge_id, merge_current_d
     return f'Customer operations successfully merged from {source_name} to {customer.name}'
 
 
+@shared_task
+def move_sale(sale_id, new_sale_customer_id):
+    sale= Sale.objects.filter( pk= sale_id ).first()
+    if sale is None:
+        return f"Can't move sale..the sale is found"
+    new_customer= Customer.objects.filter(pk= new_sale_customer_id).first()
+    if new_customer is None:
+        return "Can't move sale..the new customer is not found"
+    sale.customer= new_customer
+    sale.save(update_fields= ['customer'])
+
+
+
+
     
 @shared_task
 def cancel_sale(sale_id, return_to_stock= True  ):

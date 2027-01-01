@@ -733,7 +733,28 @@ class SaleViewSet(viewsets.ModelViewSet):
            'detail':'Sale receipt has been queued',
            'task_id':task
            }, status= status.HTTP_202_ACCEPTED)
-   
+
+   @action(detail= True, methods=['post'], permission_classes= [permissions.IsAuthenticated], url_path='move')
+   def move_sale(self, request, pk= None):
+       """This method moves a sale from a customer and assigns it to another"""
+       sale= self.get_object()
+       new_customer_id= request.data.get('new_customer_id')
+       if not new_customer_id:
+           return Response({
+                           'new_customer_reference':"Please provide the sale's customer's reference"
+                            }, status= status.HTTP_400_BAD_REQUEST
+                            )
+       task= run_background_task(
+                                'move_sale',
+                                sale_id= sale.id,
+                                new_sale_customer_id= new_customer_id
+                                 )
+       return Response({
+                       'detail':'The sale moving task has been queued',
+                       'task_id': task
+                       }, 
+                       status= status.HTTP_202_ACCEPTED
+                       )
         
             
 
