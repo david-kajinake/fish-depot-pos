@@ -204,6 +204,7 @@ def merge_customer_operations(customer_id, customer_to_merge_id, merge_current_d
 @shared_task
 def move_sale(sale_id, new_sale_customer_id):
     sale= Sale.objects.filter( pk= sale_id ).first()
+    former_customer= sale.customer.name or sale.customer
     if sale is None:
         return f"Can't move sale..the sale is found"
     new_customer= Customer.objects.filter(pk= new_sale_customer_id).first()
@@ -211,6 +212,7 @@ def move_sale(sale_id, new_sale_customer_id):
         return "Can't move sale..the new customer is not found"
     sale.customer= new_customer
     sale.save(update_fields= ['customer'])
+    return f"Sale successfully moved from {former_customer} and assigned to {new_customer.name or new_customer} "
 
 
 
@@ -230,6 +232,9 @@ def cancel_sale(sale_id, return_to_stock= True  ):
     sale.status= 'CANCELED'
     sale.save(update_fields=['status'])
 
+    return f"Sale successfully canceled"
+
+
 
 @shared_task
 def cancel_stock_supply(invoice_id, delete_from_stock= True):
@@ -243,6 +248,7 @@ def cancel_stock_supply(invoice_id, delete_from_stock= True):
             size_item.fish_size.save(update_fields=['current_stock_kg'])
     invoice.status= 'CANCELED'
     invoice.save(update_fields=['status'])
+    return f"Successfully cancelled stock supply"
 
 
 @shared_task
